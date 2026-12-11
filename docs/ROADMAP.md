@@ -1,0 +1,44 @@
+# Roadmap — now
+
+## F0 — Fondasi
+- [x] F0-1 Scaffold Expo + TypeScript, lint, test, git
+- [ ] F0-2 Tema hitam-abu-putih dan komponen dasar (termasuk label akun)
+- [ ] F0-3 Kerangka navigasi bawah
+
+## F1 — Masuk
+- [ ] F1-1 Layar Login dan Register
+- [ ] F1-2 Onboarding personalisasi yang bisa dilewati
+- [ ] F1-3 Supabase lokal, auth, profil
+
+## F2 — Beranda
+- [ ] F2-1 Sapaan dan daftar instruktur dummy
+- [ ] F2-2 Lonceng dan daftar notifikasi (dummy)
+
+## F3 — Community
+- [ ] F3-1 Feed dan upload utas (dummy)
+- [ ] F3-2 Story life update
+- [ ] F3-3 Sambungkan ke Supabase: posting, media, like, balas, follow
+- [ ] F3-4 Label Coach dan Partner, lapor, blokir
+
+## F4 — Search
+- [ ] F4-1 Pilihan profil dan cari nama
+
+## F5 — Profil
+- [ ] F5-1 Bio, olahraga favorit, pencapaian, utas sendiri, settings
+- [ ] F5-2 Streak
+- [ ] F5-3 Kartu smartwatch dengan data dummy
+
+## F6 — Notifikasi asli
+- [ ] F6-1 Sambungkan notifikasi Beranda: like, follow, balasan
+- [ ] F6-2 Pengaturan notifikasi (di Profil)
+
+## F7 — Perangkat asli (development build)
+- [ ] F7-1 Push notification
+- [ ] F7-2 Health Connect (Android)
+- [ ] F7-3 HealthKit (iOS)
+
+## F8 — Rilis
+- [ ] F8-1 Kebijakan privasi, hapus akun, build TestFlight dan Play Internal
+
+## Nanti
+Program terstruktur, pembayaran, coaching 1-on-1, halaman komunitas coach.

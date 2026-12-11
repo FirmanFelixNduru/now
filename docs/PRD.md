@@ -1,0 +1,64 @@
+# PRD — now
+
+Sumber utama: `Concept.md`. Jika dokumen ini berbeda dengan `Concept.md`, `Concept.md` yang menang.
+
+## Visi
+Sosial media khusus olahraga: orang membagikan life update olahraga, mengenal instruktur, dan
+saling mengikuti. Bukan aplikasi konsultasi dokter dan bukan sekadar pencatat kesehatan.
+
+## Pengguna
+- **User** — posting, story, like, balas, follow, cari profil.
+- **Coach / Personal Trainer** — sama seperti user, ditambah label khusus; berbagi program lewat posting.
+- **Admin** — memberi label, verifikasi sertifikat, moderasi.
+
+## Label akun
+- **Coach** — sertifikasi sudah diperiksa admin.
+- **Partner** — bekerja sama dengan now.
+- Satu akun bisa punya keduanya. Hanya admin yang bisa memberi atau mencabut label.
+- Label tampil di samping nama: posting, story, search, profil, daftar instruktur.
+
+## Halaman
+### 1. Login dan Register
+
+### 2. Onboarding personalisasi (opsional, bisa dilewati)
+Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goals · topik diminati.
+
+### 3. Beranda
+- Sapaan "Good Morning / Good Afternoon (username)"; "Good Evening" untuk malam.
+- Pilihan instruktur (data dummy dulu): nama, sertifikasi, olahraga.
+- Notifikasi: ikon lonceng dengan penanda belum dibaca; isinya like, follow baru, dan balasan.
+
+### 4. Community
+- Feed mirip Threads: teks, foto, video.
+- Upload utas.
+- Story life update (usulan: hilang setelah 24 jam).
+- Semua pengguna bisa posting life update olahraga dan berbagi program.
+- Like, balas, follow.
+
+### 5. Search
+- Hanya mencari nama dan membuka profil, mirip Threads.
+- Sebelum mengetik: tampilkan pilihan profil.
+
+### 6. Profil pribadi
+- Bio, olahraga favorit, pencapaian (contoh: "JRF Marathon 2025 Finisher").
+- Streak.
+- Connect smartwatch: steps, kalori terbakar, exercise.
+- Utas milik sendiri (teks, foto, video).
+- Settings dan notifikasi.
+
+## Aturan produk
+- Konten hanya seputar olahraga. Konten di luar itu bisa dilaporkan dan diturunkan.
+- Lapor dan blokir wajib ada sebelum rilis ke toko aplikasi.
+- Streak (usulan): jumlah hari berturut-turut dengan minimal satu posting olahraga atau
+  satu sesi exercise.
+
+## Nanti (di luar versi pertama)
+Program terstruktur gratis/berbayar (pre-marathon, pre-competition), coaching 1-on-1 berbayar,
+halaman komunitas milik coach, ulasan instruktur, chat, live streaming, reward.
+
+## Pertanyaan terbuka
+1. `Concept.md` menulis notifikasi "like, notifikasi, dan follow". Apakah "notifikasi" kedua
+   maksudnya komentar/balasan?
+2. Apakah label Coach dan Partner dipisah (usulan di atas), atau cukup satu label?
+3. Apakah satu utas boleh berisi beberapa posting bersambung?
+4. Program berbayar dan coaching 1-on-1: tetap menyusul, atau masuk versi pertama?
