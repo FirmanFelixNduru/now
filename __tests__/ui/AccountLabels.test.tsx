@@ -64,3 +64,14 @@ it('styles both pills identically', async () => {
   expect(pillStyle('Coach').backgroundColor).toBe(colors.primary);
   expect(pillStyle('Partner')).toEqual(pillStyle('Coach'));
 });
+
+// F3-2 criterion 9.
+it('swaps pill and ink colours when inverse', async () => {
+  await render(<AccountLabels labels={['coach', 'partner']} inverse />);
+
+  for (const text of ['Coach', 'Partner']) {
+    expect(pillStyle(text).backgroundColor).toBe(colors.onPrimary);
+    expect(StyleSheet.flatten(screen.getByText(text).props.style).color).toBe(colors.primary);
+  }
+  expect(screen.getByTestId('icon-ribbon', hidden).props.color).toBe(colors.primary);
+});

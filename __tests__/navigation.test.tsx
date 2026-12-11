@@ -8,6 +8,7 @@ import AppLayout from '../app/(app)/_layout';
 import NewPost from '../app/(app)/new-post';
 import Notifications from '../app/(app)/notifications';
 import Post from '../app/(app)/post/[id]';
+import Story from '../app/(app)/story/[username]';
 import Onboarding from '../app/onboarding';
 import Register from '../app/register';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
@@ -27,6 +28,7 @@ const routes = {
   '(app)/new-post': NewPost,
   '(app)/notifications': Notifications,
   '(app)/post/[id]': Post,
+  '(app)/story/[username]': Story,
   '(app)/(tabs)/_layout': TabsLayout,
   '(app)/(tabs)/index': Beranda,
   '(app)/(tabs)/community': Community,
@@ -297,6 +299,79 @@ describe('community', () => {
     expect(screen).toHavePathname('/login');
     expect(screen.queryByText('raka.run')).toBeNull();
   });
+});
+
+// F3-2 acceptance criterion 7.
+describe('stories', () => {
+  const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
+  const tiles = () =>
+    screen
+      .getAllByRole('button', { name: /^(Tambah story|Story dari )/ })
+      .map((node) => node.props.accessibilityLabel);
+
+  // The store keeps stories per account, so each test uses its own.
+  beforeEach(async () => {
+    await act(async () => signOut());
+    await act(async () => {
+      const email = `${expect.getState().currentTestName?.replace(/\W/g, '')}@now.test`;
+      const done = signIn({ email, password: 'rahasia123' });
+      await jest.advanceTimersByTimeAsync(800);
+      await done;
+    });
+  });
+
+  it('opens the viewer from a tile and marks it seen after closing', async () => {
+    await start('/community');
+
+    await press(/^Story dari raka\.run, 2 story, belum dilihat/);
+    expect(screen).toHavePathname('/story/raka.run');
+    expect(screen.queryByRole('button', { name: tabName('Community') })).toBeNull();
+    await press('Story berikutnya');
+    await press('Tutup story');
+
+    expect(screen).toHavePathname('/community');
+    expect(
+      screen.getByRole('button', { name: /^Story dari raka\.run, 2 story, sudah dilihat/ }),
+    ).toBeTruthy();
+  });
+
+  it('puts a new story right after "Ceritamu"', async () => {
+    await start('/community');
+
+    await press('Tambah story');
+    expect(screen).toHavePathname('/new-post');
+    await fireEvent.changeText(screen.getByLabelText('Isi story'), 'Story baruku');
+    await press('Kirim');
+
+    expect(screen).toHavePathname('/community');
+    expect(tiles().slice(0, 2)).toEqual([
+      'Tambah story',
+      'Story dari dina.run, 1 story, sudah dilihat',
+    ]);
+    await press(/^Story dari dina\.run/);
+    expect(screen.getByText('Story baruku')).toBeTruthy();
+  });
+
+  it('closes to Community after a direct link without history', async () => {
+    await start('/story/raka.run');
+
+    await press('Tutup story');
+
+    expect(screen).toHavePathname('/community');
+  });
+
+  it.each(['/story/raka.run', '/new-post?type=story'])(
+    'sends a signed-out visitor of %s to Login',
+    async (url) => {
+      await act(async () => signOut());
+
+      await start(url);
+
+      expect(screen).toHavePathname('/login');
+      expect(screen.queryByText('raka.run')).toBeNull();
+      expect(screen.queryByRole('header', { name: 'Story baru' })).toBeNull();
+    },
+  );
 });
 
 // F1-3 acceptance criterion 8: only these may sit outside the guarded (app) group.

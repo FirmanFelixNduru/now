@@ -7,6 +7,7 @@ import Beranda from '../../app/(app)/(tabs)/index';
 import Community from '../../app/(app)/(tabs)/community';
 import NewPost from '../../app/(app)/new-post';
 import Post from '../../app/(app)/post/[id]';
+import Story from '../../app/(app)/story/[username]';
 import Notifications from '../../app/(app)/notifications';
 import Profile from '../../app/(app)/(tabs)/profile';
 import Login from '../../app/login';
@@ -18,6 +19,7 @@ import { Button } from '../../src/components/ui/Button';
 import { Card } from '../../src/components/ui/Card';
 import { Chip } from '../../src/components/ui/Chip';
 import { TextField } from '../../src/components/ui/TextField';
+import { StoryStrip } from '../../src/features/community/StoryStrip';
 import { PlaceholderScreen } from '../../src/features/navigation/PlaceholderScreen';
 import { SportTile } from '../../src/features/onboarding/SportTile';
 import {
@@ -39,11 +41,13 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
+let mockParams: Record<string, string> = { id: 'p1' };
+
 // The screens render without a navigator here, so the router hooks they use are stubbed.
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
-  useLocalSearchParams: () => ({ id: 'p1' }),
+  useLocalSearchParams: () => mockParams,
   usePreventRemove: () => () => {},
 }));
 
@@ -132,11 +136,11 @@ const everything = (
   </>
 );
 
-function expectNoFixedTextHeight() {
+function expectNoFixedTextHeight(minNodes = 20) {
   const nodes = screen.container.queryAll(
     (node) => node.type === 'Text' || node.type === 'TextInput' || hasText(node),
   );
-  expect(nodes.length).toBeGreaterThan(20);
+  expect(nodes.length).toBeGreaterThan(minNodes);
 
   const offenders = nodes
     // Avatar circles are fixed squares; they are covered by the next test.
@@ -190,6 +194,22 @@ it.each([
   expect(screen.getByText(text)).toBeTruthy();
 
   expectNoFixedTextHeight();
+}, 30000);
+
+// F3-2 criterion 8.
+it.each([
+  ['story strip', StoryStrip, {}, 'Ceritamu'],
+  ['story viewer', Story, { username: 'raka.run' }, 'raka.run'],
+  ['text story', Story, { username: 'maya.swim' }, 'Renang 1 km pagi ini.'],
+  ['new story', NewPost, { type: 'story' }, 'Story baru'],
+] as const)('gives no text on the %s a fixed or maximum height', async (_n, Screen, params, text) => {
+  mockParams = params;
+  fake.emit('SIGNED_IN', { user: { id: 'user-story' } });
+  await render(<Screen />);
+  await act(async () => {});
+  expect(screen.getByText(text)).toBeTruthy();
+
+  expectNoFixedTextHeight(5);
 }, 30000);
 
 it.each([32, 40, 44, 48, 64, 80] as const)(

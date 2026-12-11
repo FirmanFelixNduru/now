@@ -47,6 +47,8 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 - Feed mirip Threads: teks, foto, video.
 - Upload utas.
 - Story life update (usulan: hilang setelah 24 jam).
+- Balasan story hanya terkirim ke pembuat story (muncul di notifikasinya), tidak tampil ke orang lain,
+  dan bukan fitur chat.
 - Semua pengguna bisa posting life update olahraga dan berbagi program.
 - Like, balas, follow.
 

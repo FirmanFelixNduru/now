@@ -1,6 +1,6 @@
-// Utas baru. Contract: docs/contracts/F3-1.md, section 4.5.
+// Utas baru. Contracts: docs/contracts/F3-1.md, section 4.5, and F3-2.md, section 4.4.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, usePreventRemove } from 'expo-router';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { useRef, useState } from 'react';
 import {
   Alert,
@@ -16,16 +16,30 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Button } from '../../src/components/ui/Button';
-import { createPost, OWN_USERNAME, type PostMedia } from '../../src/features/community/data';
+import {
+  createPost,
+  createStory,
+  OWN_USERNAME,
+  type PostMedia,
+} from '../../src/features/community/data';
 import { pickMedia } from '../../src/features/community/pickMedia';
 import { MediaView } from '../../src/features/community/PostCard';
 import { TEXT_MAX, textLength, validatePost } from '../../src/features/community/validation';
-import { colors, pressedOpacity, space, typography } from '../../src/theme';
+import { colors, pressedOpacity, radius, space, typography } from '../../src/theme';
 
 // A direct deep link has no history to go back to.
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
+const MODES = {
+  post: { tab: 'Utas', title: 'Utas baru', note: 'Utas tetap tampil di profilmu.' },
+  story: { tab: 'Story', title: 'Story baru', note: 'Story hilang setelah 24 jam.' },
+} as const;
+
 export default function NewPostScreen() {
+  const { type } = useLocalSearchParams<{ type?: string }>();
+  // Switching the mode keeps the draft: both kinds hold the same text and media.
+  const [mode, setMode] = useState<keyof typeof MODES>(type === 'story' ? 'story' : 'post');
+  const { tab: noun, title, note } = MODES[mode];
   const [text, setText] = useState('');
   const [media, setMedia] = useState<PostMedia | null>(null);
   const [sending, setSending] = useState(false);
@@ -40,7 +54,7 @@ export default function NewPostScreen() {
   // One guard for "Batal", the Android back button and the swipe gesture.
   const allowRemove = usePreventRemove(hasDraft && !done, ({ repeat }) => {
     if (pending.current) return;
-    Alert.alert('Buang utas ini?', undefined, [
+    Alert.alert(`Buang ${noun.toLowerCase()} ini?`, undefined, [
       { text: 'Lanjut menulis', style: 'cancel' },
       {
         text: 'Buang',
@@ -57,8 +71,9 @@ export default function NewPostScreen() {
     if (pending.current) return;
     pending.current = true;
     setSending(true);
-    const result = await createPost({ text, media }).catch(() => null);
-    if (result?.post) {
+    const create = mode === 'story' ? createStory : createPost;
+    const result = await create({ text, media }).catch(() => null);
+    if (result && !result.error) {
       setDone(true);
       allowRemove();
       router.dismissTo('/community');
@@ -66,7 +81,7 @@ export default function NewPostScreen() {
     }
     pending.current = false;
     setSending(false);
-    Alert.alert('Utas', 'Belum bisa dikirim. Coba lagi.');
+    Alert.alert(noun, 'Belum bisa dikirim. Coba lagi.');
   };
 
   const pick = async (kind: 'photo' | 'video') => {
@@ -89,7 +104,7 @@ export default function NewPostScreen() {
           </Pressable>
         </View>
         <Text accessibilityRole="header" style={styles.title}>
-          Utas baru
+          {title}
         </Text>
         <View style={[styles.side, styles.sideEnd]}>
           <Button
@@ -103,13 +118,34 @@ export default function NewPostScreen() {
       </View>
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+          <View accessibilityRole="tablist" style={styles.tabs}>
+            {(['post', 'story'] as const).map((key) => (
+              <Pressable
+                key={key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: mode === key, disabled: sending }}
+                disabled={sending}
+                onPress={() => setMode(key)}
+                style={({ pressed }) => [
+                  styles.tab,
+                  mode === key && styles.tabSelected,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.tabText, mode === key && styles.tabTextSelected]}>
+                  {MODES[key].tab}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <Text style={styles.note}>{note}</Text>
           <View style={styles.author}>
             <Avatar name={OWN_USERNAME} size={40} />
             <Text style={styles.username}>{OWN_USERNAME}</Text>
           </View>
           {/* No maxLength: a long paste must not be cut off silently. */}
           <TextInput
-            accessibilityLabel="Isi utas"
+            accessibilityLabel={`Isi ${noun.toLowerCase()}`}
             placeholder="Gimana olahragamu hari ini?"
             placeholderTextColor={colors.textMuted}
             selectionColor={colors.text}
@@ -126,7 +162,7 @@ export default function NewPostScreen() {
             <View style={styles.warning}>
               <Ionicons name="alert-circle" size={16} color={colors.text} accessible={false} />
               <Text accessibilityLiveRegion="polite" style={[styles.note, styles.over]}>
-                Utas maksimal {TEXT_MAX} karakter.
+                {noun} maksimal {TEXT_MAX} karakter.
               </Text>
             </View>
           )}
@@ -198,6 +234,20 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   body: { padding: space.xl, gap: space.md },
+  tabs: { flexDirection: 'row', gap: space.sm },
+  tab: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: space.sm,
+    borderRadius: radius.full,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+  },
+  tabSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  tabText: { ...typography.label, color: colors.text },
+  tabTextSelected: { color: colors.onPrimary },
   author: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   username: {
     ...typography.label,

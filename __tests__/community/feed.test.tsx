@@ -61,7 +61,14 @@ it('shows the headings, three cards and media tiles', async () => {
   ).toBeTruthy();
   expect(screen.getByText('Foto latihan', hidden)).toBeTruthy();
   expect(screen.getByText('Video · 0:32', hidden)).toBeTruthy();
-  expect(screen.queryByText(/story|gabung|anggota/i)).toBeNull();
+  expect(screen.queryByText(/gabung|anggota/i)).toBeNull();
+  // F3-2 criterion 6: the story strip sits between the title and the feed heading.
+  const texts = screen.container
+    .queryAll((node) => node.type === 'Text')
+    .map((node) => node.props.children);
+  const order = ['Ruang', 'Ceritamu', 'Utas terbaru'].map((text) => texts.indexOf(text));
+  expect(order[0]).toBeGreaterThan(-1);
+  expect(order).toEqual([...order].sort((a, b) => a - b));
 
   await fireEvent.press(screen.getByRole('button', { name: /^Utas dari raka/ }));
   expect(router.push).toHaveBeenCalledWith('/post/p1');

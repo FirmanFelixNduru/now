@@ -1,6 +1,6 @@
 // One thread in the feed and in the detail screen. Contract: docs/contracts/F3-1.md, section 4.3.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AccountLabels } from '../../components/ui/AccountLabels';
@@ -8,6 +8,8 @@ import { Avatar } from '../../components/ui/Avatar';
 import { colors, pressedOpacity, radius, space, typography } from '../../theme';
 import { formatAge } from '../notifications/format';
 import { setLiked, type Post, type PostMedia } from './data';
+import { VideoPlayer } from './VideoPlayer';
+import { VideoThumbnail } from './VideoThumbnail';
 
 const decorative = {
   accessible: false,
@@ -19,23 +21,32 @@ export function MediaView({ media, author }: { media: PostMedia; author: string 
     const total = media.durationMs === null ? null : Math.round(media.durationMs / 1000);
     const minutes = Math.floor((total ?? 0) / 60);
     const seconds = (total ?? 0) % 60;
-    return (
-      // shortcut: video is a static tile without playback; F3-3 decides on a player (question 3).
-      <View
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={
-          total === null
-            ? `Video dari ${author}`
-            : `Video dari ${author}, durasi ${minutes} menit ${seconds} detik`
-        }
-        style={[styles.media, styles.video]}
-      >
+    const duration = total === null ? '' : `, durasi ${minutes} menit ${seconds} detik`;
+    const tile = (
+      <>
         <Ionicons name="play-circle" size={40} color={colors.text} {...decorative} />
         <Text style={styles.mediaText}>
           {total === null ? 'Video' : `Video · ${minutes}:${String(seconds).padStart(2, '0')}`}
         </Text>
-      </View>
+      </>
+    );
+    // A dummy video without a file stays a static tile.
+    if (media.uri === null) {
+      return (
+        <View
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={`Video dari ${author}${duration}`}
+          style={[styles.media, styles.video]}
+        >
+          {tile}
+        </View>
+      );
+    }
+    return (
+      <PlayableVideo uri={media.uri} description={`video dari ${author}${duration}`}>
+        {tile}
+      </PlayableVideo>
     );
   }
 
@@ -63,6 +74,32 @@ export function MediaView({ media, author }: { media: PostMedia; author: string 
       resizeMethod="resize"
       style={[styles.media, { aspectRatio: Math.min(Math.max(ratio, 0.8), 1.91) }]}
     />
+  );
+}
+
+// The player is mounted only after the first press, so nothing loads or plays before that.
+function PlayableVideo({
+  uri,
+  description,
+  children,
+}: {
+  uri: string;
+  description: string; // e.g. "video dari raka.run, durasi 0 menit 15 detik"
+  children: ReactNode; // play icon and duration
+}) {
+  const [playing, setPlaying] = useState(false);
+  if (playing) return <VideoPlayer uri={uri} label={description} />;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Putar ${description}`}
+      onPress={() => setPlaying(true)}
+      style={({ pressed }) => [styles.media, styles.video, pressed && styles.pressed]}
+    >
+      {/* The frame fills the tile; while it is pending or failed the grey tile shows. */}
+      <VideoThumbnail uri={uri} />
+      <View style={styles.badge}>{children}</View>
+    </Pressable>
   );
 }
 
@@ -105,6 +142,8 @@ export function PostCard({ post, onOpen, onLikeChange }: PostCardProps) {
     else Alert.alert('Suka', 'Belum bisa diperbarui. Coba lagi.');
   };
 
+  // A playable video sits next to the card's Pressable, not inside it, so TalkBack reaches its button.
+  const playable = media?.kind === 'video' && media.uri !== null;
   const content = (
     <>
       <View style={styles.header}>
@@ -120,7 +159,7 @@ export function PostCard({ post, onOpen, onLikeChange }: PostCardProps) {
         </View>
       </View>
       {text !== '' && <Text style={styles.text}>{text}</Text>}
-      {media && <MediaView media={media} author={author} />}
+      {media && !playable && <MediaView media={media} author={author} />}
     </>
   );
 
@@ -139,6 +178,7 @@ export function PostCard({ post, onOpen, onLikeChange }: PostCardProps) {
       ) : (
         <View style={styles.content}>{content}</View>
       )}
+      {media && playable && <MediaView media={media} author={author} />}
       <View style={styles.actions}>
         <Pressable
           accessibilityRole="button"
@@ -204,10 +244,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   video: {
+    overflow: 'hidden',
     aspectRatio: 16 / 9,
     alignItems: 'center',
     justifyContent: 'center',
     gap: space.xs,
+  },
+  // Light plate, so the icon and duration stay readable over any frame.
+  badge: {
+    alignItems: 'center',
+    gap: space.xs,
+    padding: space.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.background,
   },
   mediaText: { ...typography.caption, color: colors.textMuted },
   actions: { flexDirection: 'row', gap: space.lg },

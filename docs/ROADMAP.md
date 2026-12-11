@@ -16,8 +16,8 @@
 
 ## F3 — Community
 - [x] F3-1 Feed dan upload utas (dummy)
-- [ ] F3-2 Story life update
-- [ ] F3-3 Sambungkan ke Supabase: posting, media, like, balas, follow
+- [x] F3-2 Story life update
+- [ ] F3-3 Sambungkan ke Supabase: posting, media, like, balas, follow, story (termasuk balasan story privat ke pembuatnya beserta aturan aksesnya)
 - [ ] F3-4 Label Coach dan Partner, lapor, blokir
 
 ## F4 — Search

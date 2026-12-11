@@ -15,11 +15,12 @@ import { fake } from '../helpers/fakeSupabase';
 jest.mock('../../src/features/community/pickMedia', () => ({ pickMedia: jest.fn() }));
 jest.mock('../../src/features/community/data', () => {
   const actual = jest.requireActual('../../src/features/community/data');
-  return { ...actual, createPost: jest.fn() };
+  return { ...actual, createPost: jest.fn(), createStory: jest.fn() };
 });
 
 const actual = jest.requireActual<typeof data>('../../src/features/community/data');
 const createPost = jest.mocked(data.createPost);
+const createStory = jest.mocked(data.createStory);
 const pick = jest.mocked(pickMedia);
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => fireEvent.press(button(name));
@@ -33,6 +34,7 @@ beforeEach(() => {
   fake.reset();
   fake.emit('SIGNED_IN', { user: { id: `new-${++account}` } });
   createPost.mockReset().mockImplementation(actual.createPost);
+  createStory.mockReset().mockImplementation(actual.createStory);
   pick.mockReset().mockResolvedValue({ media: photo, error: null });
   alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
@@ -164,4 +166,82 @@ it('keeps the draft and alerts when sending fails', async () => {
   expect(screen).toHavePathname('/new-post');
   expect(alert).toHaveBeenCalledWith('Utas', 'Belum bisa dikirim. Coba lagi.');
   expect(screen.getByLabelText('Isi utas').props.value).toBe('Draf');
+});
+
+// F3-2 acceptance criterion 5.
+describe('story mode', () => {
+  const tab = (name: string, selected: boolean) => screen.getByRole('tab', { name, selected });
+  const story = () => screen.getByLabelText('Isi story');
+  async function openStory() {
+    await open();
+    await fireEvent.press(screen.getByRole('tab', { name: 'Story' }));
+  }
+
+  it('starts in story mode from ?type=story', async () => {
+    await open();
+    await press('Batal');
+    await act(async () => router.push('/new-post?type=story'));
+
+    expect(tab('Story', true)).toBeTruthy();
+    expect(tab('Utas', false)).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Story baru' })).toBeTruthy();
+    expect(screen.getByText('Story hilang setelah 24 jam.')).toBeTruthy();
+  });
+
+  it('keeps the draft across modes and sends it as a story only', async () => {
+    await open();
+    expect(tab('Utas', true)).toBeTruthy();
+    expect(screen.getByText('Utas tetap tampil di profilmu.')).toBeTruthy();
+    await type('Draf');
+    await press('Tambah foto');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Story' }));
+    expect(story().props.value).toBe('Draf');
+    expect(screen.getByLabelText('Foto dari dina.run')).toBeTruthy();
+    await press('Kirim');
+
+    expect(screen).toHavePathname('/community');
+    expect(createStory).toHaveBeenCalledWith({ text: 'Draf', media: photo });
+    expect(createPost).not.toHaveBeenCalled();
+    expect(alert).not.toHaveBeenCalled();
+  });
+
+  it('disables "Kirim" for an empty or too long story', async () => {
+    await openStory();
+    expect(button('Kirim')).toBeDisabled();
+
+    await fireEvent.changeText(story(), 'a'.repeat(501));
+
+    expect(button('Kirim')).toBeDisabled();
+    expect(screen.getByText('Story maksimal 500 karakter.')).toBeTruthy();
+  });
+
+  it.each(LEAVE)('asks before %s drops a story draft', async (_name, leave) => {
+    await openStory();
+    await fireEvent.changeText(story(), 'Draf');
+
+    await leave();
+
+    expect(screen).toHavePathname('/new-post');
+    expect(alert).toHaveBeenCalledWith('Buang story ini?', undefined, [
+      expect.objectContaining({ text: 'Lanjut menulis' }),
+      expect.objectContaining({ text: 'Buang', style: 'destructive' }),
+    ]);
+    await discard();
+    expect(screen).toHavePathname('/community');
+    expect(createStory).not.toHaveBeenCalled();
+  });
+
+  it.each(['result', 'rejection'])('keeps the draft when sending fails (%s)', async (kind) => {
+    if (kind === 'result') createStory.mockResolvedValue({ story: null, error: 'network' });
+    else createStory.mockRejectedValue(new Error('boom'));
+    await openStory();
+    await fireEvent.changeText(story(), 'Draf');
+
+    await press('Kirim');
+
+    expect(screen).toHavePathname('/new-post');
+    expect(alert).toHaveBeenCalledWith('Story', 'Belum bisa dikirim. Coba lagi.');
+    expect(story().props.value).toBe('Draf');
+  });
 });

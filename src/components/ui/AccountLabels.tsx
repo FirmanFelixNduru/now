@@ -7,6 +7,7 @@ export type AccountLabelKind = 'coach' | 'partner';
 
 type AccountLabelsProps = {
   labels: readonly AccountLabelKind[];
+  inverse?: boolean; // for dark backgrounds, e.g. the story viewer
 };
 
 // Display order is fixed: Coach, then Partner. Both pills share one style.
@@ -15,7 +16,8 @@ const KINDS = [
   { kind: 'partner', text: 'Partner', icon: 'link' },
 ] as const;
 
-export function AccountLabels({ labels }: AccountLabelsProps) {
+export function AccountLabels({ labels, inverse = false }: AccountLabelsProps) {
+  const ink = inverse ? colors.primary : colors.onPrimary;
   const shown = KINDS.filter(({ kind }) => labels.includes(kind));
   if (shown.length === 0) return null;
 
@@ -27,15 +29,15 @@ export function AccountLabels({ labels }: AccountLabelsProps) {
       style={styles.group}
     >
       {shown.map(({ kind, text, icon }) => (
-        <View key={kind} style={styles.pill}>
+        <View key={kind} style={[styles.pill, inverse && styles.pillInverse]}>
           <Ionicons
             name={icon}
             size={typography.small.fontSize}
-            color={colors.onPrimary}
+            color={ink}
             accessible={false}
             importantForAccessibility="no"
           />
-          <Text numberOfLines={1} style={styles.text}>
+          <Text numberOfLines={1} style={[styles.text, { color: ink }]}>
             {text}
           </Text>
         </View>
@@ -55,5 +57,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: colors.primary,
   },
-  text: { ...typography.small, color: colors.onPrimary },
+  pillInverse: { backgroundColor: colors.onPrimary },
+  text: { ...typography.small },
 });

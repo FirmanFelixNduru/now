@@ -11,6 +11,7 @@ export default function AppLayout() {
       <Stack.Screen name="new-post" options={{ presentation: 'modal' }} />
       <Stack.Screen name="notifications" />
       <Stack.Screen name="post/[id]" />
+      <Stack.Screen name="story/[username]" options={{ presentation: 'fullScreenModal' }} />
     </Stack>
   );
 }

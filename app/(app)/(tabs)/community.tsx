@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../../src/components/ui/Button';
 import { fetchFeed, type Post } from '../../../src/features/community/data';
 import { PostCard } from '../../../src/features/community/PostCard';
+import { StoryStrip } from '../../../src/features/community/StoryStrip';
 import { colors, space, typography } from '../../../src/theme';
 
 export default function CommunityScreen() {
@@ -91,6 +92,7 @@ export default function CommunityScreen() {
             <Text accessibilityRole="header" style={styles.title}>
               Ruang
             </Text>
+            <StoryStrip />
             <Text accessibilityRole="header" style={styles.section}>
               Utas terbaru
             </Text>
