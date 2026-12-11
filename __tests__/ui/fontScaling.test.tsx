@@ -4,7 +4,9 @@ import { act, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
 import Beranda from '../../app/(app)/(tabs)/index';
+import Community from '../../app/(app)/(tabs)/community';
 import NewPost from '../../app/(app)/new-post';
+import Post from '../../app/(app)/post/[id]';
 import Notifications from '../../app/(app)/notifications';
 import Profile from '../../app/(app)/(tabs)/profile';
 import Login from '../../app/login';
@@ -36,6 +38,14 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
       createElement(View, { ...props, testID: `icon-${props.name}` }),
   };
 });
+
+// The screens render without a navigator here, so the router hooks they use are stubbed.
+jest.mock('expo-router', () => ({
+  ...jest.requireActual('expo-router'),
+  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
+  useLocalSearchParams: () => ({ id: 'p1' }),
+  usePreventRemove: () => () => {},
+}));
 
 // The project has no Node type definitions, so declare only what this scan needs.
 declare const __dirname: string;
@@ -164,6 +174,20 @@ it('gives no text on a loaded Notifikasi a fixed or maximum height', async () =>
   await act(async () => {});
   expect(screen.getByText('raka.run')).toBeTruthy();
   expect(screen.getByText('andi.cycling')).toBeTruthy();
+
+  expectNoFixedTextHeight();
+}, 30000);
+
+// F3-1 criterion 9.
+it.each([
+  ['feed', Community, 'Sesi yoga sore, fokus mobilitas pinggul.'],
+  ['thread', Post, 'Interval berapa menit?'],
+  ['new post', NewPost, 'Utas baru'],
+])('gives no text on the %s screen a fixed or maximum height', async (_name, Screen, text) => {
+  fake.emit('SIGNED_IN', { user: { id: 'user-a' } });
+  await render(<Screen />);
+  await act(async () => {});
+  expect(screen.getByText(text)).toBeTruthy();
 
   expectNoFixedTextHeight();
 }, 30000);

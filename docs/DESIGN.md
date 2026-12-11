@@ -32,5 +32,7 @@ Beranda · Community · [+ Utas] · Search · Profil
 - **Label akun:** pil kecil berikon di samping nama, "Coach" dan "Partner".
 - **Lonceng notifikasi:** di kanan atas Beranda dengan penanda angka belum dibaca, membuka daftar
   notifikasi. Acuan layar Notifikasi: mockup utama "Notifikasi" (Figma 1:372).
+- **Community:** feed mengikuti FINAL 1 "07 Community" (Figma 23:1216); detail utas dan tulis utas
+  mengikuti mockup utama Community (Figma 1:577).
 - **Search:** sebelum mengetik tampil grid pilihan profil; saat mengetik tampil daftar mirip
   Threads dengan tombol follow.

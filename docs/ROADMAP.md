@@ -15,7 +15,7 @@
 - [x] F2-2 Lonceng dan daftar notifikasi (dummy)
 
 ## F3 — Community
-- [ ] F3-1 Feed dan upload utas (dummy)
+- [x] F3-1 Feed dan upload utas (dummy)
 - [ ] F3-2 Story life update
 - [ ] F3-3 Sambungkan ke Supabase: posting, media, like, balas, follow
 - [ ] F3-4 Label Coach dan Partner, lapor, blokir

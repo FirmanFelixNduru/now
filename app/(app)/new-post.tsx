@@ -1,13 +1,81 @@
-import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+// Utas baru. Contract: docs/contracts/F3-1.md, section 4.5.
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, usePreventRemove } from 'expo-router';
+import { useRef, useState } from 'react';
+import {
+  Alert,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Avatar } from '../../src/components/ui/Avatar';
+import { Button } from '../../src/components/ui/Button';
+import { createPost, OWN_USERNAME, type PostMedia } from '../../src/features/community/data';
+import { pickMedia } from '../../src/features/community/pickMedia';
+import { MediaView } from '../../src/features/community/PostCard';
+import { TEXT_MAX, textLength, validatePost } from '../../src/features/community/validation';
 import { colors, pressedOpacity, space, typography } from '../../src/theme';
 
 // A direct deep link has no history to go back to.
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function NewPostScreen() {
+  const [text, setText] = useState('');
+  const [media, setMedia] = useState<PostMedia | null>(null);
+  const [sending, setSending] = useState(false);
+  // True once the screen may close without asking.
+  const [done, setDone] = useState(false);
+  // The ref blocks a second press that arrives before the sending state has rendered.
+  const pending = useRef(false);
+  const length = textLength(text);
+  const problem = validatePost({ text, media });
+  const hasDraft = text.trim() !== '' || media !== null;
+
+  // One guard for "Batal", the Android back button and the swipe gesture.
+  const allowRemove = usePreventRemove(hasDraft && !done, ({ repeat }) => {
+    if (pending.current) return;
+    Alert.alert('Buang utas ini?', undefined, [
+      { text: 'Lanjut menulis', style: 'cancel' },
+      {
+        text: 'Buang',
+        style: 'destructive',
+        onPress: () => {
+          setDone(true);
+          repeat();
+        },
+      },
+    ]);
+  });
+
+  const send = async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setSending(true);
+    const result = await createPost({ text, media }).catch(() => null);
+    if (result?.post) {
+      setDone(true);
+      allowRemove();
+      router.dismissTo('/community');
+      return;
+    }
+    pending.current = false;
+    setSending(false);
+    Alert.alert('Utas', 'Belum bisa dikirim. Coba lagi.');
+  };
+
+  const pick = async (kind: 'photo' | 'video') => {
+    const result = await pickMedia(kind);
+    if (result.error) Alert.alert('Media', 'Galeri belum bisa dibuka. Coba lagi.');
+    // A cancelled picker keeps the media that is already attached.
+    else if (result.media) setMedia(result.media);
+  };
+
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
       <View style={styles.header}>
@@ -23,26 +91,135 @@ export default function NewPostScreen() {
         <Text accessibilityRole="header" style={styles.title}>
           Utas baru
         </Text>
-        {/* Balances the left side so the title stays centred. */}
-        <View style={styles.side} />
+        <View style={[styles.side, styles.sideEnd]}>
+          <Button
+            label="Kirim"
+            size="sm"
+            disabled={problem !== null}
+            loading={sending}
+            onPress={() => void send()}
+          />
+        </View>
       </View>
-      <Text style={styles.body}>Form utas baru akan tersedia di sini.</Text>
+      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+          <View style={styles.author}>
+            <Avatar name={OWN_USERNAME} size={40} />
+            <Text style={styles.username}>{OWN_USERNAME}</Text>
+          </View>
+          {/* No maxLength: a long paste must not be cut off silently. */}
+          <TextInput
+            accessibilityLabel="Isi utas"
+            placeholder="Gimana olahragamu hari ini?"
+            placeholderTextColor={colors.textMuted}
+            selectionColor={colors.text}
+            multiline
+            editable={!sending}
+            value={text}
+            onChangeText={setText}
+            style={styles.input}
+          />
+          <Text style={[styles.note, length > TEXT_MAX && styles.over]}>
+            {length}/{TEXT_MAX}
+          </Text>
+          {problem === 'too_long' && (
+            <View style={styles.warning}>
+              <Ionicons name="alert-circle" size={16} color={colors.text} accessible={false} />
+              <Text accessibilityLiveRegion="polite" style={[styles.note, styles.over]}>
+                Utas maksimal {TEXT_MAX} karakter.
+              </Text>
+            </View>
+          )}
+          {media && (
+            <View style={styles.preview}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Hapus media"
+                onPress={() => setMedia(null)}
+                style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
+              >
+                <Ionicons
+                  name="close"
+                  size={24}
+                  color={colors.text}
+                  accessible={false}
+                  importantForAccessibility="no"
+                />
+              </Pressable>
+              <MediaView media={media} author={OWN_USERNAME} />
+            </View>
+          )}
+          <View style={styles.pickers}>
+            <Button
+              label="Tambah foto"
+              variant="outline"
+              size="sm"
+              disabled={sending}
+              onPress={() => void pick('photo')}
+            />
+            <Button
+              label="Tambah video"
+              variant="outline"
+              size="sm"
+              disabled={sending}
+              onPress={() => void pick('video')}
+            />
+          </View>
+          <Text style={styles.note}>
+            Konten hanya seputar olahraga. Konten lain bisa dilaporkan dan diturunkan.
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: space.sm,
     paddingHorizontal: space.xl,
     paddingVertical: space.sm,
   },
-  side: { flex: 1, alignItems: 'flex-start' },
+  // The title gives way first, so large fonts do not squeeze Batal and Kirim.
+  side: { alignItems: 'flex-start' },
+  sideEnd: { alignItems: 'flex-end' },
+  warning: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   cancel: { minHeight: 48, minWidth: 48, justifyContent: 'center' },
   pressed: { opacity: pressedOpacity },
   cancelText: { ...typography.body, color: colors.text },
-  title: { ...typography.heading, color: colors.text, flexShrink: 1, textAlign: 'center' },
-  body: { ...typography.body, color: colors.textMuted, padding: space.xl },
+  title: {
+    ...typography.heading,
+    color: colors.text,
+    flex: 1,
+    textAlign: 'center',
+  },
+  body: { padding: space.xl, gap: space.md },
+  author: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  username: {
+    ...typography.label,
+    fontWeight: '700',
+    color: colors.text,
+    flexShrink: 1,
+  },
+  input: {
+    ...typography.body,
+    color: colors.text,
+    minHeight: 120,
+    textAlignVertical: 'top',
+  },
+  note: { ...typography.caption, color: colors.textMuted },
+  over: { color: colors.text },
+  preview: { gap: space.xs },
+  remove: {
+    alignSelf: 'flex-end',
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pickers: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
 });

@@ -1,0 +1,222 @@
+// One thread in the feed and in the detail screen. Contract: docs/contracts/F3-1.md, section 4.3.
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useRef, useState } from 'react';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { AccountLabels } from '../../components/ui/AccountLabels';
+import { Avatar } from '../../components/ui/Avatar';
+import { colors, pressedOpacity, radius, space, typography } from '../../theme';
+import { formatAge } from '../notifications/format';
+import { setLiked, type Post, type PostMedia } from './data';
+
+const decorative = {
+  accessible: false,
+  importantForAccessibility: 'no',
+} as const;
+
+export function MediaView({ media, author }: { media: PostMedia; author: string }) {
+  if (media.kind === 'video') {
+    const total = media.durationMs === null ? null : Math.round(media.durationMs / 1000);
+    const minutes = Math.floor((total ?? 0) / 60);
+    const seconds = (total ?? 0) % 60;
+    return (
+      // shortcut: video is a static tile without playback; F3-3 decides on a player (question 3).
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={
+          total === null
+            ? `Video dari ${author}`
+            : `Video dari ${author}, durasi ${minutes} menit ${seconds} detik`
+        }
+        style={[styles.media, styles.video]}
+      >
+        <Ionicons name="play-circle" size={40} color={colors.text} {...decorative} />
+        <Text style={styles.mediaText}>
+          {total === null ? 'Video' : `Video · ${minutes}:${String(seconds).padStart(2, '0')}`}
+        </Text>
+      </View>
+    );
+  }
+
+  const label = `Foto dari ${author}`;
+  if (media.uri === null) {
+    return (
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+        style={[styles.media, styles.placeholder]}
+      >
+        <Text style={styles.mediaText}>Foto latihan</Text>
+      </View>
+    );
+  }
+  // A missing size would give NaN, so fall back to a square.
+  const ratio = media.width / media.height || 1;
+  return (
+    <Image
+      accessible
+      accessibilityLabel={label}
+      source={{ uri: media.uri }}
+      resizeMode="cover"
+      resizeMethod="resize"
+      style={[styles.media, { aspectRatio: Math.min(Math.max(ratio, 0.8), 1.91) }]}
+    />
+  );
+}
+
+type PostCardProps = {
+  post: Post;
+  onOpen?: () => void;
+  onLikeChange: (post: Post) => void;
+};
+
+export function PostCard({ post, onOpen, onLikeChange }: PostCardProps) {
+  const { authorUsername: author, authorLabels, text, media, likedByMe, likeCount } = post;
+  const [busy, setBusy] = useState(false);
+  // The ref blocks a second press that arrives before the busy state has rendered.
+  const pending = useRef(false);
+  const age = formatAge(post.createdAt, new Date());
+  const mediaName = media && (media.kind === 'photo' ? 'Foto' : 'Video');
+  // The button hides its children from TalkBack, so its label repeats what they say.
+  const labelNames = [
+    authorLabels.includes('coach') && 'Coach',
+    authorLabels.includes('partner') && 'Partner',
+  ]
+    .filter(Boolean)
+    .join(' dan ');
+  const spoken = [
+    `Utas dari ${author}, ${age.spoken}. ${text || mediaName}`,
+    labelNames && `Label akun: ${labelNames}.`,
+    text && mediaName && `${mediaName}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const toggleLike = async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    const result = await setLiked(post.id, !likedByMe).catch(() => null);
+    pending.current = false;
+    setBusy(false);
+    if (result?.post) onLikeChange(result.post);
+    else Alert.alert('Suka', 'Belum bisa diperbarui. Coba lagi.');
+  };
+
+  const content = (
+    <>
+      <View style={styles.header}>
+        <Avatar name={author} size={44} />
+        <View style={styles.author}>
+          <Text style={styles.username}>{author}</Text>
+          <View style={styles.meta}>
+            <AccountLabels labels={authorLabels} />
+            <Text style={styles.age} accessibilityLabel={age.spoken}>
+              {age.short}
+            </Text>
+          </View>
+        </View>
+      </View>
+      {text !== '' && <Text style={styles.text}>{text}</Text>}
+      {media && <MediaView media={media} author={author} />}
+    </>
+  );
+
+  return (
+    <View style={styles.card}>
+      {onOpen ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={spoken}
+          accessibilityHint="Buka utas"
+          onPress={onOpen}
+          style={({ pressed }) => [styles.content, pressed && styles.pressed]}
+        >
+          {content}
+        </Pressable>
+      ) : (
+        <View style={styles.content}>{content}</View>
+      )}
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Suka, ${likeCount}`}
+          accessibilityState={{ selected: likedByMe, busy }}
+          onPress={() => void toggleLike()}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        >
+          <Ionicons
+            name={likedByMe ? 'heart' : 'heart-outline'}
+            size={20}
+            color={colors.text}
+            {...decorative}
+          />
+          <Text style={styles.count}>{likeCount}</Text>
+        </Pressable>
+        {/* Opens the thread from the feed; plain text on the thread screen itself. */}
+        <Pressable
+          accessible
+          disabled={!onOpen}
+          accessibilityRole={onOpen ? 'button' : undefined}
+          accessibilityLabel={`${post.replyCount} balasan`}
+          accessibilityHint={onOpen ? 'Buka utas' : undefined}
+          onPress={onOpen}
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+        >
+          <Ionicons name="chatbubble-outline" size={20} color={colors.text} {...decorative} />
+          <Text style={styles.count}>{post.replyCount}</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: space.lg,
+    gap: space.md,
+  },
+  content: { gap: space.md },
+  pressed: { opacity: pressedOpacity },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  author: { flex: 1, gap: space.xs },
+  username: { ...typography.label, fontWeight: '700', color: colors.text },
+  meta: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.sm,
+  },
+  age: { ...typography.caption, color: colors.textMuted },
+  text: { ...typography.body, color: colors.text },
+  media: {
+    width: '100%',
+    borderRadius: radius.sm,
+    backgroundColor: colors.border,
+  },
+  placeholder: {
+    aspectRatio: 318 / 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  video: {
+    aspectRatio: 16 / 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.xs,
+  },
+  mediaText: { ...typography.caption, color: colors.textMuted },
+  actions: { flexDirection: 'row', gap: space.lg },
+  action: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.xs,
+    minHeight: 44,
+    minWidth: 44,
+  },
+  count: { ...typography.label, color: colors.text },
+});

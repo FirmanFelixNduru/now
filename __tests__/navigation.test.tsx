@@ -7,6 +7,7 @@ import Login from '../app/login';
 import AppLayout from '../app/(app)/_layout';
 import NewPost from '../app/(app)/new-post';
 import Notifications from '../app/(app)/notifications';
+import Post from '../app/(app)/post/[id]';
 import Onboarding from '../app/onboarding';
 import Register from '../app/register';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
@@ -25,6 +26,7 @@ const routes = {
   '(app)/_layout': AppLayout,
   '(app)/new-post': NewPost,
   '(app)/notifications': Notifications,
+  '(app)/post/[id]': Post,
   '(app)/(tabs)/_layout': TabsLayout,
   '(app)/(tabs)/index': Beranda,
   '(app)/(tabs)/community': Community,
@@ -35,7 +37,7 @@ const routes = {
 
 const TABS = [
   { label: 'Beranda', path: '/', description: 'Instruktur · Coach' },
-  { label: 'Community', path: '/community', description: 'Utas dan story dari komunitas akan tampil di sini.' },
+  { label: 'Community', path: '/community', header: 'Ruang', description: 'Utas terbaru' },
   { label: 'Search', path: '/search', description: 'Cari nama dan buka profil di sini.' },
   { label: 'Profil', path: '/profile', description: 'Bio, streak, dan utasmu akan tampil di sini.' },
 ];
@@ -114,13 +116,13 @@ describe('tab bar', () => {
     expectCreateNotSelected();
   });
 
-  it.each(TABS.slice(1))('switches to $label', async ({ label, path, description }) => {
+  it.each(TABS.slice(1))('switches to $label', async ({ label, header, path, description }) => {
     await start();
 
     await fireEvent.press(tab(label));
 
     expect(screen).toHavePathname(path);
-    expect(screen.getByRole('header', { name: label })).toBeTruthy();
+    expect(screen.getByRole('header', { name: header ?? label })).toBeTruthy();
     expect(screen.getByText(description)).toBeTruthy();
     expectOnlySelected(label);
     expectCreateNotSelected();
@@ -136,15 +138,15 @@ describe('new post slot', () => {
 
     expect(screen).toHavePathname('/new-post');
     expect(screen.getByRole('header', { name: 'Utas baru' })).toBeTruthy();
-    expect(screen.getByText('Form utas baru akan tersedia di sini.')).toBeTruthy();
+    expect(screen.getByLabelText('Isi utas')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Batal' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Kirim' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Kirim' })).toBeDisabled();
     expectCreateNotSelected();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Batal' }));
 
     expect(screen).toHavePathname('/community');
-    expect(screen.getByRole('header', { name: 'Community' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Ruang' })).toBeTruthy();
     expect(screen.queryByRole('header', { name: 'Utas baru' })).toBeNull();
     expectOnlySelected('Community');
     expectCreateNotSelected();
@@ -253,6 +255,47 @@ describe('notifications', () => {
     await fireEvent.press(bell(NEW));
     expect(screen.getByRole('header', { name: 'Belum dibaca' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Ikuti balik sari.yoga' })).toBeTruthy();
+  });
+});
+
+// F3-1 acceptance criterion 8.
+describe('community', () => {
+  const card = () => screen.getByRole('button', { name: /^Utas dari raka\.run/ });
+
+  it('opens a thread without a tab bar and returns to the feed', async () => {
+    await start();
+    await fireEvent.press(tab('Community'));
+
+    await fireEvent.press(card());
+
+    expect(screen).toHavePathname('/post/p1');
+    expect(screen.getByRole('header', { name: 'Utas' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: tabName('Community') })).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Kembali' }));
+
+    expect(screen).toHavePathname('/community');
+    expect(card()).toBeTruthy();
+  });
+
+  it('shows a post written from "+" in the feed', async () => {
+    await start();
+
+    await fireEvent.press(createButton());
+    await fireEvent.changeText(screen.getByLabelText('Isi utas'), 'Utas dari tombol tambah');
+    await fireEvent.press(screen.getByRole('button', { name: 'Kirim' }));
+
+    expect(screen).toHavePathname('/community');
+    expect(screen.getByText('Utas dari tombol tambah')).toBeTruthy();
+  });
+
+  it('sends a signed-out visitor of a thread to Login', async () => {
+    await act(async () => signOut());
+
+    await start('/post/p1');
+
+    expect(screen).toHavePathname('/login');
+    expect(screen.queryByText('raka.run')).toBeNull();
   });
 });
 

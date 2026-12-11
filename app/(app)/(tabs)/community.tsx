@@ -1,10 +1,139 @@
-import { PlaceholderScreen } from '../../../src/features/navigation/PlaceholderScreen';
+// Community feed. Contract: docs/contracts/F3-1.md, section 4.2.
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button } from '../../../src/components/ui/Button';
+import { fetchFeed, type Post } from '../../../src/features/community/data';
+import { PostCard } from '../../../src/features/community/PostCard';
+import { colors, space, typography } from '../../../src/theme';
 
 export default function CommunityScreen() {
-  return (
-    <PlaceholderScreen
-      title="Community"
-      description="Utas dan story dari komunitas akan tampil di sini."
+  const [attempt, setAttempt] = useState(0);
+  // null while loading.
+  const [result, setResult] = useState<Awaited<ReturnType<typeof fetchFeed>> | null>(null);
+
+  // Reloads on every focus, so new posts and likes from the detail screen show up.
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      const apply = (next: Awaited<ReturnType<typeof fetchFeed>>) => {
+        if (cancelled) return;
+        // A failed reload keeps the list that is already on screen.
+        setResult((current) => (next.error && current && !current.error ? current : next));
+      };
+      void fetchFeed().then(apply, () => apply({ posts: [], error: 'network' }));
+      return () => {
+        cancelled = true;
+      };
+      // `attempt` is only a retry trigger.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [attempt]),
+  );
+
+  const replacePost = (post: Post) =>
+    setResult(
+      (current) =>
+        current && {
+          ...current,
+          posts: current.posts.map((item) => (item.id === post.id ? post : item)),
+        },
+    );
+
+  const state = !result ? (
+    <ActivityIndicator
+      accessible
+      accessibilityLabel="Memuat utas"
+      color={colors.text}
+      style={styles.state}
     />
+  ) : result.error ? (
+    <View style={styles.state}>
+      <View style={styles.errorRow}>
+        <Ionicons
+          name="alert-circle"
+          size={typography.body.fontSize}
+          color={colors.text}
+          accessible={false}
+          importantForAccessibility="no"
+        />
+        <Text accessibilityLiveRegion="polite" style={styles.errorText}>
+          Utas belum bisa dimuat.
+        </Text>
+      </View>
+      <Button
+        label="Coba lagi"
+        variant="secondary"
+        onPress={() => {
+          setResult(null);
+          setAttempt((n) => n + 1);
+        }}
+      />
+    </View>
+  ) : (
+    <View style={styles.state}>
+      <Text style={styles.empty}>Belum ada utas.</Text>
+      <Button label="Buat utas" onPress={() => router.push('/new-post')} />
+    </View>
+  );
+
+  return (
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <FlatList
+        data={result && !result.error ? result.posts : []}
+        keyExtractor={(post) => post.id}
+        contentContainerStyle={styles.list}
+        ItemSeparatorComponent={Separator}
+        ListHeaderComponent={
+          <>
+            <Text accessibilityRole="header" style={styles.title}>
+              Ruang
+            </Text>
+            <Text accessibilityRole="header" style={styles.section}>
+              Utas terbaru
+            </Text>
+          </>
+        }
+        ListEmptyComponent={state}
+        renderItem={({ item }) => (
+          <View style={styles.item}>
+            <PostCard
+              post={item}
+              onOpen={() => router.push(`/post/${item.id}`)}
+              onLikeChange={replacePost}
+            />
+          </View>
+        )}
+      />
+    </SafeAreaView>
   );
 }
+
+function Separator() {
+  return <View style={styles.separator} />;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  list: { paddingBottom: space.xl },
+  title: {
+    ...typography.display,
+    color: colors.text,
+    padding: space.xl,
+    paddingTop: space.xxl,
+  },
+  section: {
+    ...typography.heading,
+    color: colors.text,
+    paddingHorizontal: space.xl,
+    paddingBottom: space.md,
+  },
+  item: { marginHorizontal: space.xl },
+  separator: { height: space.md },
+  state: { padding: space.xl, gap: space.md },
+  errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
+  errorText: { ...typography.body, color: colors.text, flex: 1 },
+  empty: { ...typography.body, color: colors.textMuted },
+});
