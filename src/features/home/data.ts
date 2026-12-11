@@ -72,8 +72,3 @@ export function fetchInstructors(): Promise<{
 }> {
   return Promise.resolve({ instructors: DUMMY_INSTRUCTORS, error: null });
 }
-
-// shortcut: dummy count from FINAL 1; F2-2 replaces it with the notification data layer.
-export function unreadNotificationCount(): number {
-  return 3;
-}

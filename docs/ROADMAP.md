@@ -12,7 +12,7 @@
 
 ## F2 — Beranda
 - [x] F2-1 Sapaan dan daftar instruktur dummy
-- [ ] F2-2 Lonceng dan daftar notifikasi (dummy)
+- [x] F2-2 Lonceng dan daftar notifikasi (dummy)
 
 ## F3 — Community
 - [ ] F3-1 Feed dan upload utas (dummy)

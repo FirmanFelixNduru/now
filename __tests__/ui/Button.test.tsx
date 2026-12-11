@@ -2,7 +2,7 @@ import { render, screen, userEvent } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import { Button } from '../../src/components/ui/Button';
-import { colors } from '../../src/theme';
+import { colors, space } from '../../src/theme';
 
 const style = () => StyleSheet.flatten(screen.getByRole('button').props.style);
 
@@ -65,4 +65,41 @@ it('passes the accessibility hint through', async () => {
   await render(<Button label="Masuk" accessibilityHint="Membuka akun" onPress={() => {}} />);
 
   expect(screen.getByRole('button').props.accessibilityHint).toBe('Membuka akun');
+});
+
+// F2-2 acceptance criterion 8.
+it('is 44 high with 14 point text in the small size', async () => {
+  await render(<Button label="Ikuti balik" size="sm" onPress={() => {}} />);
+
+  expect(style()).toMatchObject({ minHeight: 44, paddingHorizontal: space.lg });
+  expect(StyleSheet.flatten(screen.getByText('Ikuti balik').props.style)).toMatchObject({
+    fontSize: 14,
+    fontWeight: '600',
+    color: colors.onPrimary,
+  });
+});
+
+it('draws the outline variant with the border colour', async () => {
+  const onPress = jest.fn();
+  await render(<Button label="Mengikuti" variant="outline" onPress={onPress} />);
+
+  await userEvent.press(screen.getByRole('button'));
+
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(style()).toMatchObject({
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    minHeight: 52,
+  });
+  expect(StyleSheet.flatten(screen.getByText('Mengikuti').props.style).color).toBe(colors.text);
+});
+
+it('lets accessibilityLabel replace the name', async () => {
+  await render(
+    <Button label="Mengikuti" accessibilityLabel="Mengikuti sari.yoga" onPress={() => {}} />,
+  );
+
+  expect(screen.getByRole('button', { name: 'Mengikuti sari.yoga' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Mengikuti' })).toBeNull();
+  expect(screen.getByText('Mengikuti')).toBeTruthy();
 });

@@ -31,6 +31,6 @@ Beranda · Community · [+ Utas] · Search · Profil
 ## Komponen khusus
 - **Label akun:** pil kecil berikon di samping nama, "Coach" dan "Partner".
 - **Lonceng notifikasi:** di kanan atas Beranda dengan penanda angka belum dibaca, membuka daftar
-  notifikasi.
+  notifikasi. Acuan layar Notifikasi: mockup utama "Notifikasi" (Figma 1:372).
 - **Search:** sebelum mengetik tampil grid pilihan profil; saat mengetik tampil daftar mirip
   Threads dengan tombol follow.

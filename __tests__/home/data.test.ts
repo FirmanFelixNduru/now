@@ -1,9 +1,6 @@
 // F2-1 acceptance criterion 3 (docs/contracts/F2-1.md, section 9.1).
-import {
-  fetchInstructors,
-  fetchMyFirstName,
-  unreadNotificationCount,
-} from '../../src/features/home/data';
+import * as homeData from '../../src/features/home/data';
+import { fetchInstructors, fetchMyFirstName } from '../../src/features/home/data';
 import { fake, supabase } from '../helpers/fakeSupabase';
 
 const signedIn = () => fake.emit('SIGNED_IN', { user: { id: 'user-a' } });
@@ -72,6 +69,7 @@ it('returns the four dummy instructors in display order', async () => {
   });
 });
 
-it('counts three unread notifications', () => {
-  expect(unreadNotificationCount()).toBe(3);
+// F2-2 criterion 4: the count now comes from the notification data layer.
+it('no longer exports a notification count', () => {
+  expect(homeData).not.toHaveProperty('unreadNotificationCount');
 });

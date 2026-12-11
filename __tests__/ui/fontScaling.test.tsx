@@ -5,6 +5,7 @@ import { StyleSheet, Text } from 'react-native';
 
 import Beranda from '../../app/(app)/(tabs)/index';
 import NewPost from '../../app/(app)/new-post';
+import Notifications from '../../app/(app)/notifications';
 import Profile from '../../app/(app)/(tabs)/profile';
 import Login from '../../app/login';
 import Onboarding from '../../app/onboarding';
@@ -89,6 +90,8 @@ const everything = (
     <Button label="Daftar" variant="secondary" onPress={noop} />
     <Button label="Nonaktif" disabled onPress={noop} />
     <Button label="Memuat" loading onPress={noop} />
+    <Button label="Ikuti balik" size="sm" onPress={noop} />
+    <Button label="Mengikuti" size="sm" variant="outline" onPress={noop} />
     <TextField label="Nama" placeholder="Nama kamu" />
     <TextField label="Email" error="Email belum diisi" />
     <TextField label="Bio" multiline />
@@ -154,7 +157,18 @@ it('gives no text on a loaded Beranda a fixed or maximum height', async () => {
   expectNoFixedTextHeight();
 }, 30000);
 
-it.each([32, 40, 48, 64, 80] as const)(
+// F2-2 criterion 8.
+it('gives no text on a loaded Notifikasi a fixed or maximum height', async () => {
+  fake.emit('SIGNED_IN', { user: { id: 'user-a' } });
+  await render(<Notifications />);
+  await act(async () => {});
+  expect(screen.getByText('raka.run')).toBeTruthy();
+  expect(screen.getByText('andi.cycling')).toBeTruthy();
+
+  expectNoFixedTextHeight();
+}, 30000);
+
+it.each([32, 40, 44, 48, 64, 80] as const)(
   'keeps the avatar initial inside the %s circle at the capped font scale',
   async (size) => {
     await render(<Avatar name="raka" size={size} />);

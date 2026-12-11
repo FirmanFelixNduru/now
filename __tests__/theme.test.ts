@@ -94,6 +94,7 @@ describe('token values', () => {
       display: { ...entry(28, 34, '800'), letterSpacing: -0.5 },
       title: entry(22, 28, '700'),
       heading: entry(18, 24, '700'),
+      sectionTitle: entry(15, 20, '700'),
       body: entry(16, 22, '400'),
       label: entry(14, 20, '600'),
       caption: entry(13, 18, '400'),

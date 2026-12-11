@@ -6,7 +6,7 @@ import { colors, radius } from '../../theme';
 type AvatarProps = {
   name: string;
   uri?: string;
-  size?: 32 | 40 | 48 | 64 | 80;
+  size?: 32 | 40 | 44 | 48 | 64 | 80;
 };
 
 export function Avatar({ name, uri, size = 48 }: AvatarProps) {

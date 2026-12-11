@@ -1,18 +1,15 @@
 // Beranda. Contract: docs/contracts/F2-1.md, section 5.
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../../src/components/ui/Button';
 import { Card } from '../../../src/components/ui/Card';
-import {
-  fetchInstructors,
-  fetchMyFirstName,
-  unreadNotificationCount,
-  type Instructor,
-} from '../../../src/features/home/data';
+import { fetchInstructors, fetchMyFirstName, type Instructor } from '../../../src/features/home/data';
 import { dayPart } from '../../../src/features/home/greeting';
+import { useUnreadCount } from '../../../src/features/notifications/data';
 import { cardGradients, colors, pressedOpacity, radius, space, typography } from '../../../src/theme';
 
 // The 44pt greeting and 52pt name are already large; above this, words break mid-way.
@@ -70,13 +67,13 @@ function Greeting() {
 
 // Sits at the top right, beside the short "Good" line. The unread mark is a number, not just a colour.
 function NotificationBell() {
-  const count = unreadNotificationCount();
+  const count = useUnreadCount();
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={count > 0 ? `Notifikasi, ${count} belum dibaca` : 'Notifikasi'}
-      onPress={() => Alert.alert('Notifikasi', 'Daftar notifikasi belum tersedia.')}
+      onPress={() => router.push('/notifications')}
       style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
     >
       <Ionicons
@@ -89,7 +86,7 @@ function NotificationBell() {
       {count > 0 && (
         <View style={styles.badge}>
           <Text maxFontSizeMultiplier={POSTER_MAX_SCALE} style={styles.badgeText}>
-            {count}
+            {count > 99 ? '99+' : count}
           </Text>
         </View>
       )}

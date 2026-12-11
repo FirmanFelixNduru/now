@@ -6,6 +6,7 @@ import RootLayout from '../app/_layout';
 import Login from '../app/login';
 import AppLayout from '../app/(app)/_layout';
 import NewPost from '../app/(app)/new-post';
+import Notifications from '../app/(app)/notifications';
 import Onboarding from '../app/onboarding';
 import Register from '../app/register';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
@@ -23,6 +24,7 @@ const routes = {
   onboarding: Onboarding,
   '(app)/_layout': AppLayout,
   '(app)/new-post': NewPost,
+  '(app)/notifications': Notifications,
   '(app)/(tabs)/_layout': TabsLayout,
   '(app)/(tabs)/index': Beranda,
   '(app)/(tabs)/community': Community,
@@ -169,6 +171,88 @@ describe('new post slot', () => {
 
     const cancel = StyleSheet.flatten(screen.getByRole('button', { name: 'Batal' }).props.style);
     expect(cancel.height ?? cancel.minHeight).toBeGreaterThanOrEqual(44);
+  });
+});
+
+// F2-2 acceptance criterion 7.
+describe('notifications', () => {
+  const NEW = 'Notifikasi, 3 belum dibaca';
+  const bell = (name: string) => screen.getByRole('button', { name });
+  const header = () => screen.getByRole('header', { name: 'Notifikasi' });
+  const back = () => fireEvent.press(screen.getByRole('button', { name: 'Kembali' }));
+
+  async function signInAs(email: string) {
+    await act(async () => {
+      const done = signIn({ email, password: 'rahasia123' });
+      await jest.advanceTimersByTimeAsync(800);
+      await done;
+    });
+  }
+
+  // The store keeps read state per account, so each test uses its own.
+  async function freshAccount(email: string) {
+    await act(async () => signOut());
+    await signInAs(email);
+  }
+
+  it('opens from the bell without a tab bar, and returns with the badge cleared', async () => {
+    await freshAccount('bell@now.test');
+    await start();
+    expect(screen.getByText('3')).toBeTruthy();
+
+    await fireEvent.press(bell(NEW));
+
+    expect(screen).toHavePathname('/notifications');
+    expect(header()).toBeTruthy();
+    expect(screen.queryByRole('button', { name: tabName('Community') })).toBeNull();
+
+    await back();
+
+    expect(screen).toHavePathname('/');
+    expect(bell('Notifikasi')).toBeTruthy();
+    expect(screen.queryByText('3')).toBeNull();
+  });
+
+  it('goes to "/" on "Kembali" after a direct link without history', async () => {
+    await freshAccount('link@now.test');
+    await start('/notifications');
+    expect(screen).toHavePathname('/notifications');
+    expect(header()).toBeTruthy();
+
+    await back();
+
+    expect(screen).toHavePathname('/');
+    expect(bell('Notifikasi')).toBeTruthy();
+  });
+
+  it('sends a signed-out visitor to Login without showing anything', async () => {
+    await act(async () => signOut());
+
+    await start('/notifications');
+
+    expect(screen).toHavePathname('/login');
+    expect(screen.queryByRole('header', { name: 'Notifikasi' })).toBeNull();
+    expect(screen.queryByText('raka.run')).toBeNull();
+  });
+
+  it('shows another account its own unread and follow state after signing out', async () => {
+    await freshAccount('first@now.test');
+    await start();
+    await fireEvent.press(bell(NEW));
+    await fireEvent.press(screen.getByRole('button', { name: 'Ikuti balik sari.yoga' }));
+    expect(screen.getByRole('button', { name: 'Mengikuti sari.yoga' })).toBeTruthy();
+
+    // Signing out while the list is open leaves it for Login.
+    await act(async () => signOut());
+    expect(screen).toHavePathname('/login');
+    expect(screen.queryByText('sari.yoga')).toBeNull();
+
+    await signInAs('second@now.test');
+
+    expect(screen).toHavePathname('/');
+    await fireEvent.press(bell(NEW));
+    expect(screen.getByRole('header', { name: 'Belum dibaca' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ikuti balik sari.yoga' })).toBeTruthy();
   });
 });
 

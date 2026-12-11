@@ -1,5 +1,5 @@
 // Design tokens. Values are defined in docs/contracts/F0-2.md, section 2,
-// changed by docs/contracts/F2-1.md section 2.
+// changed by docs/contracts/F2-1.md section 2 and docs/contracts/F2-2.md section 5.
 import type { TextStyle } from 'react-native';
 
 // A future dark theme only needs a `dark` object with the same keys.
@@ -62,6 +62,7 @@ export const typography = {
   display: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.5 },
   title: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
   heading: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  sectionTitle: { fontSize: 15, lineHeight: 20, fontWeight: '700' },
   body: { fontSize: 16, lineHeight: 22, fontWeight: '400' },
   label: { fontSize: 14, lineHeight: 20, fontWeight: '600' },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400' },

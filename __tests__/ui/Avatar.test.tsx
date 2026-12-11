@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { Avatar } from '../../src/components/ui/Avatar';
 
@@ -17,6 +18,14 @@ it.each([
 
   expect(screen.getByText(initial, hidden)).toBeTruthy();
   expect(images()).toHaveLength(0);
+});
+
+// F2-2 acceptance criterion 8.
+it('draws a 44 point circle with the initial', async () => {
+  await render(<Avatar name="raka" size={44} />);
+
+  const initial = screen.getByText('R', hidden);
+  expect(StyleSheet.flatten(initial.parent!.props.style)).toMatchObject({ width: 44, height: 44 });
 });
 
 it('is hidden from screen readers', async () => {

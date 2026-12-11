@@ -2,9 +2,11 @@
 // show of criteria 12 and 13: font scale limits, heights, roles and screen reader labels.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Alert, StyleSheet } from 'react-native';
+import { router } from 'expo-router';
 
 import Beranda from '../../app/(app)/(tabs)/index';
 import * as data from '../../src/features/home/data';
+import * as notifications from '../../src/features/notifications/data';
 import { fake } from '../helpers/fakeSupabase';
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
@@ -17,18 +19,21 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
+jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+
+jest.mock('../../src/features/notifications/data', () => {
+  const actual = jest.requireActual('../../src/features/notifications/data');
+  return { ...actual, useUnreadCount: jest.fn() };
+});
+
 jest.mock('../../src/features/home/data', () => {
   const actual = jest.requireActual('../../src/features/home/data');
-  return {
-    ...actual,
-    fetchInstructors: jest.fn(actual.fetchInstructors),
-    unreadNotificationCount: jest.fn(actual.unreadNotificationCount),
-  };
+  return { ...actual, fetchInstructors: jest.fn(actual.fetchInstructors) };
 });
 
 const actual = jest.requireActual<typeof data>('../../src/features/home/data');
 const fetchInstructors = jest.mocked(data.fetchInstructors);
-const unread = jest.mocked(data.unreadNotificationCount);
+const unread = jest.mocked(notifications.useUnreadCount);
 
 const FEATURED = 'Instruktur · Coach, Nizar Monza, Lari, Pelatih Lari Level 1';
 const SMALL = ['Instruktur Sari, Yoga', 'Instruktur Bima, Gym', 'Instruktur Maya, Renang'];
@@ -64,7 +69,8 @@ beforeEach(() => {
   fake.reset();
   fake.emit('SIGNED_IN', { user: { id: 'user-a' } });
   fetchInstructors.mockReset().mockImplementation(actual.fetchInstructors);
-  unread.mockReset().mockImplementation(actual.unreadNotificationCount);
+  unread.mockReset().mockReturnValue(3);
+  jest.mocked(router.push).mockReset();
 });
 
 afterEach(() => {
@@ -286,7 +292,7 @@ describe('instructor cards', () => {
 });
 
 describe('notification bell', () => {
-  it('marks the unread count with a number and opens the placeholder dialog', async () => {
+  it('marks the unread count with a number and opens the notification list', async () => {
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     await render(<Beranda />);
 
@@ -298,8 +304,9 @@ describe('notification bell', () => {
 
     await fireEvent.press(bell);
 
-    expect(alert).toHaveBeenCalledTimes(1);
-    expect(alert).toHaveBeenCalledWith('Notifikasi', 'Daftar notifikasi belum tersedia.');
+    expect(router.push).toHaveBeenCalledTimes(1);
+    expect(router.push).toHaveBeenCalledWith('/notifications');
+    expect(alert).not.toHaveBeenCalled();
   });
 
   it('drops the mark when nothing is unread', async () => {
@@ -309,5 +316,17 @@ describe('notification bell', () => {
 
     expect(screen.getByRole('button', { name: 'Notifikasi' })).toBeTruthy();
     expect(screen.queryByText('0')).toBeNull();
+  });
+
+  it.each([
+    [99, '99'],
+    [100, '99+'],
+  ])('shows %i unread as "%s" and keeps the real number in the label', async (count, text) => {
+    unread.mockReturnValue(count);
+
+    await render(<Beranda />);
+
+    expect(screen.getByRole('button', { name: `Notifikasi, ${count} belum dibaca` })).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
   });
 });
