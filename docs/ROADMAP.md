@@ -3,7 +3,7 @@
 ## F0 — Fondasi
 - [x] F0-1 Scaffold Expo + TypeScript, lint, test, git
 - [x] F0-2 Tema hitam-abu-putih plus warna kartu, dan komponen dasar (termasuk label akun)
-- [ ] F0-3 Kerangka navigasi bawah
+- [x] F0-3 Kerangka navigasi bawah
 
 ## F1 — Masuk
 - [ ] F1-1 Layar Login dan Register

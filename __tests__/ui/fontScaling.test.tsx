@@ -1,10 +1,17 @@
 // Criterion 16, as far as Jest can show it. Jest does no layout, so clipping at the largest
 // system font size still has to be checked on a phone.
 import { render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
-import Index from '../../app/index';
+import NewPost from '../../app/new-post';
+import { AccountLabels } from '../../src/components/ui/AccountLabels';
 import { Avatar } from '../../src/components/ui/Avatar';
+import { Button } from '../../src/components/ui/Button';
+import { Card } from '../../src/components/ui/Card';
+import { Chip } from '../../src/components/ui/Chip';
+import { TextField } from '../../src/components/ui/TextField';
+import { PlaceholderScreen } from '../../src/features/navigation/PlaceholderScreen';
+import { cardGradients } from '../../src/theme';
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
   const { createElement } = require('react');
@@ -50,9 +57,39 @@ it('never turns font scaling off in app or src', () => {
   expect(offenders).toEqual([]);
 });
 
+const noop = () => {};
+const TONES = ['surface', ...(Object.keys(cardGradients) as (keyof typeof cardGradients)[])] as const;
+
+// Every base component in every state (except the avatar circle below), plus the F0-3 screens.
+const everything = (
+  <>
+    <Button label="Masuk" onPress={noop} />
+    <Button label="Daftar" variant="secondary" onPress={noop} />
+    <Button label="Nonaktif" disabled onPress={noop} />
+    <Button label="Memuat" loading onPress={noop} />
+    <TextField label="Nama" placeholder="Nama kamu" />
+    <TextField label="Email" error="Email belum diisi" />
+    <TextField label="Bio" multiline />
+    <Chip label="Lari" selected onPress={noop} />
+    <Chip label="Gym" selected={false} onPress={noop} />
+    <Avatar name="Raka" />
+    <Avatar name="Raka" uri="https://invalid.invalid/foto.jpg" />
+    <AccountLabels labels={['coach', 'partner']} />
+    {TONES.map((tone) => (
+      <Card key={tone} tone={tone}>
+        <Text>{tone}</Text>
+      </Card>
+    ))}
+    <Card onPress={noop} accessibilityLabel="Buka profil">
+      <Text>Buka profil</Text>
+    </Card>
+    <PlaceholderScreen title="Judul" description="Deskripsi" />
+    <NewPost />
+  </>
+);
+
 it('gives no text, or container of text, a fixed or maximum height', async () => {
-  // The preview gallery renders every component and state except the avatar circle below.
-  await render(<Index />);
+  await render(everything);
 
   const nodes = screen.container.queryAll(
     (node) => node.type === 'Text' || node.type === 'TextInput' || hasText(node),
@@ -69,7 +106,7 @@ it('gives no text, or container of text, a fixed or maximum height', async () =>
   expect(
     screen.container.queryAll((node) => node.props.allowFontScaling === false),
   ).toHaveLength(0);
-}, 30000); // first render of the whole gallery is slow
+}, 30000); // the first render can be slow on a cold cache
 
 it.each([32, 40, 48, 64, 80] as const)(
   'keeps the avatar initial inside the %s circle at the capped font scale',

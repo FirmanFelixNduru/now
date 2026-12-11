@@ -1,0 +1,8 @@
+# The graph answers questions about app code. Docs, skills and images are left out
+# to avoid costly semantic extraction.
+.claude/
+docs/
+assets/
+layout-reference/
+figma-export/
+*.md
