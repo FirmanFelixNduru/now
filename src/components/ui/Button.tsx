@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   primary: { backgroundColor: colors.primary, borderColor: colors.primary },
-  secondary: { backgroundColor: colors.background, borderColor: colors.border },
+  secondary: { backgroundColor: colors.background, borderColor: colors.text },
   disabled: { backgroundColor: colors.border, borderColor: colors.border },
   pressed: { opacity: pressedOpacity },
   label: { ...typography.body, fontWeight: '600', textAlign: 'center' },

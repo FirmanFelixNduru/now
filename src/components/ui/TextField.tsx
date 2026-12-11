@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useState, type ComponentRef, type Ref } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
 import { colors, radius, space, typography } from '../../theme';
@@ -7,6 +7,8 @@ import { colors, radius, space, typography } from '../../theme';
 type TextFieldProps = Omit<TextInputProps, 'style' | 'placeholderTextColor'> & {
   label: string;
   error?: string;
+  // Reaches the TextInput through the prop spread, for focus control.
+  ref?: Ref<ComponentRef<typeof TextInput>>;
 };
 
 export function TextField({

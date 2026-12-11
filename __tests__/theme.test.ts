@@ -88,6 +88,7 @@ describe('token values', () => {
       fontWeight,
     });
     expect(typography).toStrictEqual({
+      wordmark: { ...entry(64, 64, '800'), letterSpacing: -2.5 },
       display: { ...entry(28, 34, '800'), letterSpacing: -0.5 },
       title: entry(22, 28, '700'),
       heading: entry(18, 24, '700'),

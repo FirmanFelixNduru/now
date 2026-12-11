@@ -1,18 +1,23 @@
 // F0-3 acceptance criteria 5 to 11 (docs/contracts/F0-3.md, section 5).
 import { StyleSheet } from 'react-native';
-import { fireEvent, renderRouter, screen } from 'expo-router/testing-library';
+import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 
 import RootLayout from '../app/_layout';
+import Login from '../app/login';
 import NewPost from '../app/new-post';
+import Register from '../app/register';
 import TabsLayout from '../app/(tabs)/_layout';
 import Community from '../app/(tabs)/community';
 import Create from '../app/(tabs)/create';
 import Beranda from '../app/(tabs)/index';
 import Profile from '../app/(tabs)/profile';
 import Search from '../app/(tabs)/search';
+import { signIn, signOut } from '../src/features/auth/session';
 
 const routes = {
   _layout: RootLayout,
+  login: Login,
+  register: Register,
   'new-post': NewPost,
   '(tabs)/_layout': TabsLayout,
   '(tabs)/index': Beranda,
@@ -48,7 +53,18 @@ function expectCreateNotSelected() {
 
 const start = (initialUrl = '/') => renderRouter(routes, { initialUrl });
 
-afterEach(() => jest.useRealTimers()); // renderRouter switches to fake timers
+// The tabs are behind the F1-1 route guard, so every test starts signed in.
+beforeEach(async () => {
+  jest.useFakeTimers();
+  const done = signIn({ email: 'dina@now.test', password: 'rahasia123' });
+  await jest.advanceTimersByTimeAsync(800);
+  await done;
+});
+
+afterEach(async () => {
+  await act(async () => signOut());
+  jest.useRealTimers(); // renderRouter switches to fake timers
+});
 
 describe('tab bar', () => {
   it('opens Beranda with the five slots in order', async () => {

@@ -3,7 +3,9 @@
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
+import Login from '../../app/login';
 import NewPost from '../../app/new-post';
+import Register from '../../app/register';
 import { AccountLabels } from '../../src/components/ui/AccountLabels';
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Button } from '../../src/components/ui/Button';
@@ -60,7 +62,7 @@ it('never turns font scaling off in app or src', () => {
 const noop = () => {};
 const TONES = ['surface', ...(Object.keys(cardGradients) as (keyof typeof cardGradients)[])] as const;
 
-// Every base component in every state (except the avatar circle below), plus the F0-3 screens.
+// Every base component in every state (except the avatar circle below), plus the F0-3 and F1-1 screens.
 const everything = (
   <>
     <Button label="Masuk" onPress={noop} />
@@ -85,6 +87,8 @@ const everything = (
     </Card>
     <PlaceholderScreen title="Judul" description="Deskripsi" />
     <NewPost />
+    <Login />
+    <Register />
   </>
 );
 

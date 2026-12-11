@@ -20,6 +20,8 @@ describe.each(['primary', 'secondary'] as const)('%s button', (variant) => {
     expect(style().backgroundColor).toBe(
       variant === 'primary' ? colors.primary : colors.background,
     );
+    // F1-1: the secondary edge is the text colour, as in the mockup.
+    expect(style().borderColor).toBe(variant === 'primary' ? colors.primary : colors.text);
   });
 });
 
@@ -34,6 +36,13 @@ it('does not fire when disabled and is announced as disabled', async () => {
   expect(button).toBeDisabled();
   expect(button.props.accessibilityState).toMatchObject({ disabled: true, busy: false });
   expect(style().backgroundColor).toBe(colors.border);
+  expect(style().borderColor).toBe(colors.border);
+});
+
+it('keeps a disabled secondary button grey', async () => {
+  await render(<Button label="Daftar" variant="secondary" disabled onPress={() => {}} />);
+
+  expect(style().borderColor).toBe(colors.border);
 });
 
 it('does not fire while loading, is busy and keeps its name', async () => {

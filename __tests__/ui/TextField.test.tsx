@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { createRef, type ComponentRef } from 'react';
+import { StyleSheet, TextInput } from 'react-native';
 
 import { TextField } from '../../src/components/ui/TextField';
 import { colors } from '../../src/theme';
@@ -62,4 +63,15 @@ it('forwards input events and darkens the edge while focused', async () => {
   expect(handlers.onChangeText).toHaveBeenCalledWith('bukan-email');
   expect(handlers.onFocus).toHaveBeenCalledTimes(1);
   expect(handlers.onBlur).toHaveBeenCalledTimes(1);
+});
+
+it('forwards the ref to the TextInput', async () => {
+  const ref = createRef<ComponentRef<typeof TextInput>>();
+  await render(<TextField ref={ref} label="Email" />);
+
+  expect(typeof ref.current?.focus).toBe('function');
+  // The ref is the input itself, not a wrapper.
+  expect((ref.current as unknown as { props: object }).props).toMatchObject({
+    accessibilityLabel: 'Email',
+  });
 });

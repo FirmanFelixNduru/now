@@ -54,6 +54,7 @@ export const radius = {
 
 // System font. Colour is not part of a text style; take it from `colors`.
 export const typography = {
+  wordmark: { fontSize: 64, lineHeight: 64, fontWeight: '800', letterSpacing: -2.5 },
   display: { fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.5 },
   title: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
   heading: { fontSize: 18, lineHeight: 24, fontWeight: '700' },

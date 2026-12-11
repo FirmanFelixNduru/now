@@ -6,7 +6,7 @@
 - [x] F0-3 Kerangka navigasi bawah
 
 ## F1 — Masuk
-- [ ] F1-1 Layar Login dan Register
+- [x] F1-1 Layar Login dan Register
 - [ ] F1-2 Onboarding personalisasi yang bisa dilewati
 - [ ] F1-3 Supabase lokal, auth, profil
 
