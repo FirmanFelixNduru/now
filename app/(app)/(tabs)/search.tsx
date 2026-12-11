@@ -1,4 +1,4 @@
-import { PlaceholderScreen } from '../../src/features/navigation/PlaceholderScreen';
+import { PlaceholderScreen } from '../../../src/features/navigation/PlaceholderScreen';
 
 export default function SearchScreen() {
   return (

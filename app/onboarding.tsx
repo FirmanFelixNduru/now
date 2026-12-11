@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../src/components/ui/Button';
 import { FormError } from '../src/features/auth/FormError';
-import { finishOnboarding } from '../src/features/auth/session';
+import { currentUserId, finishOnboarding } from '../src/features/auth/session';
 import { AUTH_ERROR_MESSAGES } from '../src/features/auth/validation';
 import { saveOnboarding, type SaveResult } from '../src/features/onboarding/data';
 import {
@@ -83,6 +83,7 @@ export default function OnboardingScreen() {
     if (loading) return;
     setLoading(true);
     setError(undefined);
+    const owner = currentUserId();
     let result: SaveResult;
     try {
       result = await saveOnboarding({ ...draft, bio: draft.bio.trim() || null });
@@ -91,6 +92,8 @@ export default function OnboardingScreen() {
     } finally {
       setLoading(false);
     }
+    // A save that finishes after the account changed must not touch the new account's onboarding.
+    if (currentUserId() !== owner) return;
     // On success the route guard in app/_layout.tsx moves to Beranda.
     if (result.error) setError(AUTH_ERROR_MESSAGES[result.error]);
     else finishOnboarding();

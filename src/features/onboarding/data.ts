@@ -1,5 +1,7 @@
-// Onboarding data layer. Contract: docs/contracts/F1-2.md, section 3.2.
-// Answers are private: never log, persist, or put them in route params.
+// Onboarding data layer. Contracts: F1-2 section 3.2, F1-3 section 4.4.
+// Answers are private: never log, persist on the device, or put them in route params.
+// The option codes below: keep in sync with supabase/migrations
+import { supabase } from '../../lib/supabase';
 
 export const AGE_RANGES = [
   { id: '13_17', label: '13–17' },
@@ -52,10 +54,14 @@ export type OnboardingAnswers = {
 
 export type SaveResult = { error: 'network' | null };
 
-const DUMMY_DELAY_MS = 800;
-
-// shortcut: dummy discards the answers; F1-3 writes profiles, user_sports, user_goals, user_topics.
+// Skipping never calls this. The server takes the user id from the session, not from the client.
 export async function saveOnboarding(answers: OnboardingAnswers): Promise<SaveResult> {
-  await new Promise<void>((resolve) => setTimeout(resolve, DUMMY_DELAY_MS));
-  return { error: answers.bio === 'offline' ? 'network' : null };
+  const { error } = await supabase.rpc('save_onboarding', {
+    p_bio: answers.bio,
+    p_age_range: answers.ageRange,
+    p_sports: answers.sports,
+    p_goals: answers.goals,
+    p_topics: answers.topics,
+  });
+  return { error: error ? 'network' : null };
 }

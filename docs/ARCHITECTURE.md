@@ -5,14 +5,15 @@
 - **Backend:** Supabase (Postgres, Auth, Storage, Realtime, Edge Functions)
 - **Tes:** Jest + React Native Testing Library; pgTAP untuk RLS
 - **Admin (versi pertama):** Supabase Studio, tanpa dashboard khusus
-- Supabase lokal membutuhkan Docker Desktop.
+- Supabase lokal membutuhkan Docker Desktop. Nyalakan hanya dengan `npm run db:start` (port terikat ke
+  `127.0.0.1`), bukan `supabase start`. HP lewat USB menjangkaunya dengan `adb reverse tcp:54321 tcp:54321`.
 
 ## Cara membangun
 Layar dibuat dengan data dummy dulu di balik satu lapisan data per fitur, baru disambungkan
 ke Supabase.
 
 ## Data model versi pertama
-- `profiles` (username, nama, bio, rentang usia)
+- `profiles` (username, nama tampilan, bio) dan `profile_private` (rentang usia, hanya pemilik)
 - `user_sports`, `user_goals`, `user_topics`, `achievements`
 - `account_labels` (coach, partner), `certifications`
 - `follows`, `blocks`, `reports`
@@ -34,6 +35,7 @@ ke Supabase.
 
 ## Keamanan dan privasi
 - Semua tabel memakai RLS.
+- Sesi login disimpan terenkripsi di SecureStore.
 - `account_labels` hanya bisa ditulis admin.
 - Data kesehatan termasuk data pribadi spesifik menurut UU PDP (UU 27/2022): minta persetujuan
   eksplisit, privat secara default, sediakan hapus akun.

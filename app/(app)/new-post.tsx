@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, pressedOpacity, space, typography } from '../src/theme';
+import { colors, pressedOpacity, space, typography } from '../../src/theme';
 
 // A direct deep link has no history to go back to.
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));

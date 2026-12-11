@@ -27,10 +27,7 @@ import { colors, pressedOpacity, space, typography } from '../src/theme';
 const SLOGAN = 'Bagikan olahragamu hari ini.';
 
 const forgotPassword = () =>
-  Alert.alert(
-    'Lupa kata sandi',
-    'Atur ulang kata sandi lewat email akan tersedia setelah akun tersambung ke server.',
-  );
+  Alert.alert('Lupa kata sandi', 'Atur ulang kata sandi belum tersedia.');
 
 export default function LoginScreen() {
   const [email, setEmail] = useState('');

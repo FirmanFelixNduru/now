@@ -1,14 +1,24 @@
-import { Stack } from 'expo-router';
+import { SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 
-import { useNeedsOnboarding, useSignedIn } from '../src/features/auth/session';
+import { useNeedsOnboarding, useSessionReady, useSignedIn } from '../src/features/auth/session';
 
-// Keeps the tabs underneath when "new-post" is opened directly by a deep link.
-export const unstable_settings = { anchor: '(tabs)' };
+export const unstable_settings = { anchor: '(app)' };
+
+// Held until the stored session is read, so Login does not flash for a signed-in user.
+void SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
+  const ready = useSessionReady();
   const signedIn = useSignedIn();
   const onboarding = useNeedsOnboarding();
+
+  useEffect(() => {
+    if (ready) SplashScreen.hide();
+  }, [ready]);
+
+  if (!ready) return null;
 
   return (
     <>
@@ -18,8 +28,7 @@ export default function RootLayout() {
           guard={signedIn && !onboarding}
           redirectTo={signedIn ? '/onboarding' : '/login'}
         >
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="new-post" options={{ presentation: 'modal' }} />
+          <Stack.Screen name="(app)" />
         </Stack.Protected>
         <Stack.Protected
           guard={signedIn && onboarding}

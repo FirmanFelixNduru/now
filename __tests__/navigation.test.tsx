@@ -4,15 +4,16 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 
 import RootLayout from '../app/_layout';
 import Login from '../app/login';
-import NewPost from '../app/new-post';
+import AppLayout from '../app/(app)/_layout';
+import NewPost from '../app/(app)/new-post';
 import Onboarding from '../app/onboarding';
 import Register from '../app/register';
-import TabsLayout from '../app/(tabs)/_layout';
-import Community from '../app/(tabs)/community';
-import Create from '../app/(tabs)/create';
-import Beranda from '../app/(tabs)/index';
-import Profile from '../app/(tabs)/profile';
-import Search from '../app/(tabs)/search';
+import TabsLayout from '../app/(app)/(tabs)/_layout';
+import Community from '../app/(app)/(tabs)/community';
+import Create from '../app/(app)/(tabs)/create';
+import Beranda from '../app/(app)/(tabs)/index';
+import Profile from '../app/(app)/(tabs)/profile';
+import Search from '../app/(app)/(tabs)/search';
 import { signIn, signOut } from '../src/features/auth/session';
 
 const routes = {
@@ -20,13 +21,14 @@ const routes = {
   login: Login,
   register: Register,
   onboarding: Onboarding,
-  'new-post': NewPost,
-  '(tabs)/_layout': TabsLayout,
-  '(tabs)/index': Beranda,
-  '(tabs)/community': Community,
-  '(tabs)/create': Create,
-  '(tabs)/search': Search,
-  '(tabs)/profile': Profile,
+  '(app)/_layout': AppLayout,
+  '(app)/new-post': NewPost,
+  '(app)/(tabs)/_layout': TabsLayout,
+  '(app)/(tabs)/index': Beranda,
+  '(app)/(tabs)/community': Community,
+  '(app)/(tabs)/create': Create,
+  '(app)/(tabs)/search': Search,
+  '(app)/(tabs)/profile': Profile,
 };
 
 const TABS = [
@@ -54,6 +56,22 @@ function expectCreateNotSelected() {
 }
 
 const start = (initialUrl = '/') => renderRouter(routes, { initialUrl });
+
+// The project has no Node type definitions, so declare only what the route scan needs.
+declare const __dirname: string;
+const { readdirSync, statSync } = jest.requireActual<{
+  readdirSync: (path: string) => string[];
+  statSync: (path: string) => { isDirectory: () => boolean };
+}>('fs');
+
+function routeFiles(dir: string, prefix = ''): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = `${dir}/${name}`;
+    return statSync(path).isDirectory()
+      ? routeFiles(path, `${prefix}${name}/`)
+      : [`${prefix}${name.replace(/\.tsx?$/, '')}`];
+  });
+}
 
 // The tabs are behind the F1-1 route guard, so every test starts signed in.
 beforeEach(async () => {
@@ -149,5 +167,20 @@ describe('new post slot', () => {
 
     const cancel = StyleSheet.flatten(screen.getByRole('button', { name: 'Batal' }).props.style);
     expect(cancel.height ?? cancel.minHeight).toBeGreaterThanOrEqual(44);
+  });
+});
+
+// F1-3 acceptance criterion 8: only these may sit outside the guarded (app) group.
+describe('route files', () => {
+  const app = `${__dirname}/../app`;
+
+  it('adds nothing next to the public routes and the (app) group', () => {
+    expect(readdirSync(app).sort()).toEqual(
+      ['(app)', '_layout.tsx', 'login.tsx', 'onboarding.tsx', 'register.tsx'].sort(),
+    );
+  });
+
+  it('has every route file in the map the tests render', () => {
+    expect(Object.keys(routes).sort()).toEqual(routeFiles(app).sort());
   });
 });

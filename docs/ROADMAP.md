@@ -8,7 +8,7 @@
 ## F1 — Masuk
 - [x] F1-1 Layar Login dan Register
 - [x] F1-2 Onboarding personalisasi yang bisa dilewati
-- [ ] F1-3 Supabase lokal, auth, profil
+- [x] F1-3 Supabase lokal, auth, profil
 
 ## F2 — Beranda
 - [ ] F2-1 Sapaan dan daftar instruktur dummy

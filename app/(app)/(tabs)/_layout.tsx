@@ -5,7 +5,7 @@ import { type ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, pressedOpacity, radius, space, typography } from '../../src/theme';
+import { colors, pressedOpacity, radius, space, typography } from '../../../src/theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 

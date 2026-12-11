@@ -11,33 +11,37 @@ import { Alert, StyleSheet, TextInput } from 'react-native';
 
 import RootLayout from '../../app/_layout';
 import Login from '../../app/login';
-import NewPost from '../../app/new-post';
+import AppLayout from '../../app/(app)/_layout';
+import NewPost from '../../app/(app)/new-post';
 import Onboarding from '../../app/onboarding';
 import Register from '../../app/register';
-import TabsLayout from '../../app/(tabs)/_layout';
-import Community from '../../app/(tabs)/community';
-import Create from '../../app/(tabs)/create';
-import Beranda from '../../app/(tabs)/index';
-import Profile from '../../app/(tabs)/profile';
-import Search from '../../app/(tabs)/search';
+import TabsLayout from '../../app/(app)/(tabs)/_layout';
+import Community from '../../app/(app)/(tabs)/community';
+import Create from '../../app/(app)/(tabs)/create';
+import Beranda from '../../app/(app)/(tabs)/index';
+import Profile from '../../app/(app)/(tabs)/profile';
+import Search from '../../app/(app)/(tabs)/search';
 import * as session from '../../src/features/auth/session';
+import { fake } from '../helpers/fakeSupabase';
 
 const routes = {
   _layout: RootLayout,
   login: Login,
   register: Register,
   onboarding: Onboarding,
-  'new-post': NewPost,
-  '(tabs)/_layout': TabsLayout,
-  '(tabs)/index': Beranda,
-  '(tabs)/community': Community,
-  '(tabs)/create': Create,
-  '(tabs)/search': Search,
-  '(tabs)/profile': Profile,
+  '(app)/_layout': AppLayout,
+  '(app)/new-post': NewPost,
+  '(app)/(tabs)/_layout': TabsLayout,
+  '(app)/(tabs)/index': Beranda,
+  '(app)/(tabs)/community': Community,
+  '(app)/(tabs)/create': Create,
+  '(app)/(tabs)/search': Search,
+  '(app)/(tabs)/profile': Profile,
 };
 
 const SECRET = 'Sandi-Rahasia-9183';
 const NETWORK = 'Tidak dapat terhubung. Periksa internet lalu coba lagi.';
+const SERVER = 'Terjadi kendala di server. Coba lagi beberapa saat lagi.';
 
 const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
 let consoleSpies: jest.SpyInstance[] = [];
@@ -331,7 +335,7 @@ describe('Login', () => {
     expect(alert.mock.calls).toEqual([
       [
         'Lupa kata sandi',
-        'Atur ulang kata sandi lewat email akan tersedia setelah akun tersambung ke server.',
+        'Atur ulang kata sandi belum tersedia.',
       ],
     ]);
     expect(screen).toHavePathname('/login');
@@ -435,6 +439,33 @@ describe('Register', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(NETWORK);
     await type('Nama', 'Dinar');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a server failure at form level without the server text', async () => {
+    fake.nextError('signUp', { error: new Error(`database says ${SECRET}`) });
+    await start('/register');
+    await fillRegister();
+
+    await press('Daftar');
+    await wait();
+
+    expect(screen.getByRole('alert')).toHaveTextContent(SERVER);
+    expect(screen).toHavePathname('/register');
+    expect(screen.queryByText(/database says/)).toBeNull();
+  });
+
+  it('shows the name message without calling signUp (F1-3 criterion 10)', async () => {
+    const signUp = jest.spyOn(session, 'signUp');
+    await start('/register');
+    await fillRegister({ Nama: 'Coach Dina' });
+
+    await press('Daftar');
+
+    expect(input('Nama').props.accessibilityHint).toBe(
+      'Nama tidak boleh memuat kata coach, partner, admin, official, atau verified.',
+    );
+    expect(focused()).toEqual(['Nama']);
+    expect(signUp).not.toHaveBeenCalled();
   });
 
   it('treats a thrown error as a network error', async () => {

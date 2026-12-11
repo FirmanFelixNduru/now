@@ -66,7 +66,7 @@ export function ProfileStep({ value, onChange }: StepProps) {
           label="Pilih foto"
           variant="secondary"
           onPress={() =>
-            Alert.alert('Pilih foto', 'Foto profil bisa dipilih setelah akun tersambung ke server.')
+            Alert.alert('Pilih foto', 'Foto profil belum bisa dipilih.')
           }
         />
       </View>

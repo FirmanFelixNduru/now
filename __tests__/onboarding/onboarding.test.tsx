@@ -19,15 +19,16 @@ import {
 
 import RootLayout from '../../app/_layout';
 import Login from '../../app/login';
-import NewPost from '../../app/new-post';
+import AppLayout from '../../app/(app)/_layout';
+import NewPost from '../../app/(app)/new-post';
 import Onboarding from '../../app/onboarding';
 import Register from '../../app/register';
-import TabsLayout from '../../app/(tabs)/_layout';
-import Community from '../../app/(tabs)/community';
-import Create from '../../app/(tabs)/create';
-import Beranda from '../../app/(tabs)/index';
-import Profile from '../../app/(tabs)/profile';
-import Search from '../../app/(tabs)/search';
+import TabsLayout from '../../app/(app)/(tabs)/_layout';
+import Community from '../../app/(app)/(tabs)/community';
+import Create from '../../app/(app)/(tabs)/create';
+import Beranda from '../../app/(app)/(tabs)/index';
+import Profile from '../../app/(app)/(tabs)/profile';
+import Search from '../../app/(app)/(tabs)/search';
 import * as session from '../../src/features/auth/session';
 import * as data from '../../src/features/onboarding/data';
 
@@ -36,13 +37,14 @@ const routes = {
   login: Login,
   register: Register,
   onboarding: Onboarding,
-  'new-post': NewPost,
-  '(tabs)/_layout': TabsLayout,
-  '(tabs)/index': Beranda,
-  '(tabs)/community': Community,
-  '(tabs)/create': Create,
-  '(tabs)/search': Search,
-  '(tabs)/profile': Profile,
+  '(app)/_layout': AppLayout,
+  '(app)/new-post': NewPost,
+  '(app)/(tabs)/_layout': TabsLayout,
+  '(app)/(tabs)/index': Beranda,
+  '(app)/(tabs)/community': Community,
+  '(app)/(tabs)/create': Create,
+  '(app)/(tabs)/search': Search,
+  '(app)/(tabs)/profile': Profile,
 };
 
 // The project has no Node type definitions, so declare only what is used.
@@ -539,7 +541,7 @@ describe('Selesai (criteria 10 and 11)', () => {
     expectHome();
   });
 
-  it('has a dummy that waits 800 ms and fails only for "offline"', async () => {
+  it('runs on a fake that waits 800 ms and fails only for "offline"', async () => {
     jest.useFakeTimers();
     const done = jest.fn();
     void data.saveOnboarding({ ...EMPTY, bio: 'offline' }).then(done);
@@ -595,7 +597,7 @@ describe('"Pilih foto" and touch targets (criteria 13 and 14)', () => {
     await press('Pilih foto');
 
     expect(alert.mock.calls).toEqual([
-      ['Pilih foto', 'Foto profil bisa dipilih setelah akun tersambung ke server.'],
+      ['Pilih foto', 'Foto profil belum bisa dipilih.'],
     ]);
     expectStep(1, 'Kenalan dulu');
   });
@@ -681,6 +683,46 @@ describe('signing out during onboarding (criterion 15)', () => {
     await wait();
 
     expect(screen).toHavePathname('/login');
+    noTabs();
+  });
+});
+
+// F1-3 acceptance criterion 9 (the late-save rule of section 4.5).
+describe('a save that finishes after the account changed', () => {
+  async function registerBudi() {
+    await press('Daftar');
+    await type('Nama', 'Budi');
+    await type('Username', 'budi.run');
+    await type('Email', 'budi@now.test');
+    await type('Kata sandi', 'rahasia123');
+    await press('Daftar');
+    await wait();
+  }
+
+  it.each<[string, data.SaveResult | Error]>([
+    ['succeeds', { error: null }],
+    ['returns an error', { error: 'network' }],
+    ['throws', new Error('boom')],
+  ])('leaves the new account on onboarding when it %s', async (_name, outcome) => {
+    let settle = () => {};
+    jest.spyOn(data, 'saveOnboarding').mockReturnValue(
+      new Promise((resolve, reject) => {
+        settle = () => (outcome instanceof Error ? reject(outcome) : resolve(outcome));
+      }),
+    );
+    await registerThroughUi();
+    await press('Lanjut');
+    await press('Lanjut');
+    await press('Selesai');
+
+    await go(() => session.signOut());
+    await registerBudi();
+    expectStep(1, 'Kenalan dulu');
+
+    await go(() => settle());
+
+    expectStep(1, 'Kenalan dulu');
+    expect(screen.queryByRole('alert')).toBeNull();
     noTabs();
   });
 });

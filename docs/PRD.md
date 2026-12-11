@@ -19,6 +19,18 @@ saling mengikuti. Bukan aplikasi konsultasi dokter dan bukan sekadar pencatat ke
 
 ## Halaman
 ### 1. Login dan Register
+Aturan akun:
+- Username 3–30 karakter: huruf kecil, angka, titik, dan garis bawah; tidak diawali atau diakhiri
+  titik, tidak ada dua titik berurutan.
+- Kata sandi 8–72 karakter.
+- Username dan nama tampilan tidak boleh memuat kata coach, partner, admin, official, atau verified.
+  Pengecualian: kata "badminton" boleh, walaupun memuat "admin"; kata terlarang lain di teks yang sama
+  tetap ditolak.
+- Peniruan kata-kata itu dengan huruf yang mirip juga ditolak (misalnya huruf alfabet lain, huruf
+  beraksen, atau karakter tak terlihat). Nama biasa beraksen atau beraksara lain tetap boleh.
+- Belum ada reset kata sandi lewat email dan verifikasi email (menghindari layanan berbayar).
+- Pesan "email sudah terdaftar" tetap ditampilkan.
+- Persetujuan privasi dan batas usia diputuskan sebelum rilis.
 
 ### 2. Onboarding personalisasi (opsional, bisa dilewati)
 Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goals · topik diminati.

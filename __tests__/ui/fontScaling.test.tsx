@@ -3,8 +3,9 @@
 import { render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
+import NewPost from '../../app/(app)/new-post';
+import Profile from '../../app/(app)/(tabs)/profile';
 import Login from '../../app/login';
-import NewPost from '../../app/new-post';
 import Onboarding from '../../app/onboarding';
 import Register from '../../app/register';
 import { AccountLabels } from '../../src/components/ui/AccountLabels';
@@ -104,6 +105,7 @@ const everything = (
     </Card>
     <PlaceholderScreen title="Judul" description="Deskripsi" />
     <NewPost />
+    <Profile />
     <Login />
     <Register />
     <Onboarding />

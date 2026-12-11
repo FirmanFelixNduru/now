@@ -1,0 +1,14 @@
+// Every route in this group needs a signed-in user; the guard is in app/_layout.tsx.
+import { Stack } from 'expo-router';
+
+// Keeps the tabs underneath when "new-post" is opened directly by a deep link.
+export const unstable_settings = { anchor: '(tabs)' };
+
+export default function AppLayout() {
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="new-post" options={{ presentation: 'modal' }} />
+    </Stack>
+  );
+}
