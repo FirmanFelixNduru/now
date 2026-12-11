@@ -1,5 +1,5 @@
 Nama Aplikasi : now
-Layout : Minimalis, Instagram, Tone Black, Grey, White
+Layout : Minimalis, Instagram, Tone Black, Grey, White, dengan warna oren/gradient di card instruktur Beranda dan card berwarna di Search
 
 Halaman Awal : Login, Register
 

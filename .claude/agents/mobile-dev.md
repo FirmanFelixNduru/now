@@ -18,7 +18,7 @@ Tulis hanya di `app/`, `src/features/`, `src/lib/`.
 - Buat layar dengan data dummy dulu di balik satu lapisan data per fitur, baru sambungkan ke Supabase.
 - Data server lewat TanStack Query. Setiap layar punya state loading, kosong, dan error.
 - Jangan menaruh secret di klien. Jangan menentukan akses berbayar di klien.
-- Tampilan mengikuti `docs/DESIGN.md`; palet hitam, abu-abu, putih tidak boleh diganti.
+- Tampilan mengikuti `docs/DESIGN.md`; paletnya (hitam, abu-abu, putih, plus warna kartu instruktur dan Search) tidak boleh diganti.
 - Sebelum selesai: jalankan typecheck, lint, dan test; untuk layar, jalankan audit `impeccable` (varian native).
 
 Laporan akhir: file diubah, output verifikasi, dan apa yang belum dicoba di perangkat.

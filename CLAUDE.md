@@ -1,6 +1,6 @@
 # now — Aplikasi Mobile Komunitas Olahraga
 
-Sosial media khusus olahraga, minimalis hitam-abu-putih:
+Sosial media khusus olahraga, minimalis hitam-abu-putih dengan warna khusus di kartu instruktur dan Search:
 - **Beranda:** sapaan, pilihan instruktur, dan notifikasi (like, follow, balasan).
 - **Community:** utas teks/foto/video mirip Threads dan story life update.
 - **Search:** mencari nama dan membuka profil.
@@ -87,8 +87,8 @@ bot. Jika pengiriman gagal, laporkan ke user.
   tiap fitur (`/graphify . --update`). Hanya orkestrator yang membangun atau memperbarui graph.
 - **ponytail:** membatasi jumlah kode dan dependensi. Tidak boleh memangkas validasi, RLS,
   penanganan error, aksesibilitas, atau fitur di `Concept.md`.
-- **impeccable:** untuk semua pekerjaan tampilan, mengikuti `docs/DESIGN.md`. Palet hitam, abu-abu,
-  putih tidak boleh diganti. Jalankan audit (varian native) sebelum fitur bertampilan dinyatakan
+- **impeccable:** untuk semua pekerjaan tampilan, mengikuti `docs/DESIGN.md`. Palet di `docs/DESIGN.md`
+  (hitam, abu-abu, putih, plus warna kartu instruktur dan Search) tidak boleh diganti. Jalankan audit (varian native) sebelum fitur bertampilan dinyatakan
   selesai. Jangan membuat `DESIGN.md` baru, memasang hook, atau masuk akun tanpa persetujuan user.
 - **caveman:** hanya untuk brief dan laporan antar-agent. Pesan kepada user, teks di aplikasi,
   dokumen, komentar kode, dan peringatan keamanan ditulis normal.

@@ -1,7 +1,9 @@
 # Arah desain — now
 
-Minimalis ala Instagram. Warna hanya hitam, abu-abu, dan putih; warna lain hanya berasal dari
-foto dan video pengguna.
+Minimalis ala Instagram. Dasarnya hitam, abu-abu, dan putih. Warna tambahan hanya untuk kartu
+instruktur di Beranda (oren/gradient) dan kartu profil di Search (berwarna); selain itu warna lain
+hanya berasal dari foto dan video pengguna. Nilai warna kartu ditetapkan di
+`docs/contracts/F0-2.md`.
 
 ## Token
 - background `#FFFFFF`, surface `#F5F5F5`, border `#E5E5E5`
@@ -12,7 +14,7 @@ foto dan video pengguna.
 - Status (error, label, belum dibaca) dibedakan dengan ikon dan teks, bukan warna.
 
 ## Referensi tata letak
-Ambil susunannya saja, bukan warnanya.
+Ambil susunannya saja, bukan warnanya. Warna kartu mengikuti token, bukan file referensi.
 
 | File di `layout-reference/` | Yang ditiru | Dipakai di |
 |---|---|---|

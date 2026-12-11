@@ -1,0 +1,59 @@
+import { render, screen, userEvent } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+
+import { Button } from '../../src/components/ui/Button';
+import { colors } from '../../src/theme';
+
+const style = () => StyleSheet.flatten(screen.getByRole('button').props.style);
+
+describe.each(['primary', 'secondary'] as const)('%s button', (variant) => {
+  it('is found by role and name, fires onPress and is at least 44 high', async () => {
+    const onPress = jest.fn();
+    await render(<Button label="Masuk" variant={variant} onPress={onPress} />);
+
+    const button = screen.getByRole('button', { name: 'Masuk' });
+    await userEvent.press(button);
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(button.props.accessibilityState).toMatchObject({ disabled: false, busy: false });
+    expect(style().minHeight).toBeGreaterThanOrEqual(44);
+    expect(style().backgroundColor).toBe(
+      variant === 'primary' ? colors.primary : colors.background,
+    );
+  });
+});
+
+it('does not fire when disabled and is announced as disabled', async () => {
+  const onPress = jest.fn();
+  await render(<Button label="Masuk" disabled onPress={onPress} />);
+
+  const button = screen.getByRole('button', { name: 'Masuk' });
+  await userEvent.press(button);
+
+  expect(onPress).not.toHaveBeenCalled();
+  expect(button).toBeDisabled();
+  expect(button.props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+  expect(style().backgroundColor).toBe(colors.border);
+});
+
+it('does not fire while loading, is busy and keeps its name', async () => {
+  const onPress = jest.fn();
+  await render(<Button label="Masuk" loading onPress={onPress} />);
+
+  const button = screen.getByRole('button', { name: 'Masuk' });
+  await userEvent.press(button);
+
+  expect(onPress).not.toHaveBeenCalled();
+  expect(button.props.accessibilityState).toMatchObject({ disabled: false, busy: true });
+  expect(
+    screen.container.queryAll((node) => node.type === 'ActivityIndicator'),
+  ).toHaveLength(1);
+  // The label is only hidden visually.
+  expect(StyleSheet.flatten(screen.getByText('Masuk').props.style).opacity).toBe(0);
+});
+
+it('passes the accessibility hint through', async () => {
+  await render(<Button label="Masuk" accessibilityHint="Membuka akun" onPress={() => {}} />);
+
+  expect(screen.getByRole('button').props.accessibilityHint).toBe('Membuka akun');
+});
