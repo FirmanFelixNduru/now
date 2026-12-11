@@ -68,7 +68,7 @@ export default function RegisterScreen() {
     } finally {
       setLoading(false);
     }
-    // On success the route guard in app/_layout.tsx moves to Beranda.
+    // On success the route guard in app/_layout.tsx moves to onboarding.
     if (!result.error) return;
     const target =
       result.error === 'email_taken'

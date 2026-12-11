@@ -5,6 +5,7 @@ import { StyleSheet, Text } from 'react-native';
 
 import Login from '../../app/login';
 import NewPost from '../../app/new-post';
+import Onboarding from '../../app/onboarding';
 import Register from '../../app/register';
 import { AccountLabels } from '../../src/components/ui/AccountLabels';
 import { Avatar } from '../../src/components/ui/Avatar';
@@ -13,6 +14,13 @@ import { Card } from '../../src/components/ui/Card';
 import { Chip } from '../../src/components/ui/Chip';
 import { TextField } from '../../src/components/ui/TextField';
 import { PlaceholderScreen } from '../../src/features/navigation/PlaceholderScreen';
+import { SportTile } from '../../src/features/onboarding/SportTile';
+import {
+  InterestsStep,
+  ProfileStep,
+  SportsStep,
+  type OnboardingDraft,
+} from '../../src/features/onboarding/steps';
 import { cardGradients } from '../../src/theme';
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
@@ -62,7 +70,16 @@ it('never turns font scaling off in app or src', () => {
 const noop = () => {};
 const TONES = ['surface', ...(Object.keys(cardGradients) as (keyof typeof cardGradients)[])] as const;
 
-// Every base component in every state (except the avatar circle below), plus the F0-3 and F1-1 screens.
+const draft: OnboardingDraft = {
+  bio: 'Suka lari pagi',
+  ageRange: '18_24',
+  sports: ['running', 'calisthenics'],
+  goals: ['get_fitter'],
+  topics: ['recovery'],
+};
+
+// Every base component in every state (except the avatar circle below), plus the F0-3, F1-1 and
+// F1-2 screens.
 const everything = (
   <>
     <Button label="Masuk" onPress={noop} />
@@ -89,6 +106,12 @@ const everything = (
     <NewPost />
     <Login />
     <Register />
+    <Onboarding />
+    <ProfileStep value={draft} onChange={noop} />
+    <SportsStep value={draft} onChange={noop} />
+    <InterestsStep value={draft} onChange={noop} />
+    <SportTile label="Calisthenics" selected onPress={noop} />
+    <SportTile label="Badminton" selected={false} onPress={noop} />
   </>
 );
 

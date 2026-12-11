@@ -75,3 +75,11 @@ it('forwards the ref to the TextInput', async () => {
     accessibilityLabel: 'Email',
   });
 });
+
+it('gives a multiline field a minimum height of at least 88 (F1-2 criterion 8)', async () => {
+  await render(<TextField label="Email" multiline />);
+
+  expect(inputStyle().minHeight).toBeGreaterThanOrEqual(88);
+  expect(inputStyle().height).toBeUndefined();
+  expect(inputStyle().textAlignVertical).toBe('top');
+});

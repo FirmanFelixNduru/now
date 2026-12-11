@@ -10,10 +10,14 @@ const DUMMY_DELAY_MS = 800;
 
 // shortcut: in-memory dummy session, lost on reload; F1-3 replaces it with Supabase Auth.
 let signedIn = false;
+// shortcut: onboarding flag lives in memory only; a reload after Register skips onboarding. F1-3 decides whether to persist it.
+let needsOnboarding = false;
 const listeners = new Set<() => void>();
 
-function setSignedIn(value: boolean) {
-  signedIn = value;
+// Both flags change before one notification, so the route guards never see a half-updated pair.
+function setSession(nextSignedIn: boolean, nextNeedsOnboarding: boolean) {
+  signedIn = nextSignedIn;
+  needsOnboarding = nextNeedsOnboarding;
   listeners.forEach((listener) => listener());
 }
 
@@ -26,8 +30,8 @@ function subscribe(listener: () => void) {
 
 const wait = () => new Promise<void>((resolve) => setTimeout(resolve, DUMMY_DELAY_MS));
 
-function succeed(): AuthResult {
-  setSignedIn(true);
+function succeed(isNewAccount: boolean): AuthResult {
+  setSession(true, isNewAccount);
   return { error: null };
 }
 
@@ -36,7 +40,7 @@ export async function signIn({ email }: SignInInput): Promise<AuthResult> {
   await wait();
   if (email === 'salah@now.test') return { error: 'invalid_credentials' };
   if (email === 'offline@now.test') return { error: 'network' };
-  return succeed();
+  return succeed(false);
 }
 
 export async function signUp({ email, username }: SignUpInput): Promise<AuthResult> {
@@ -44,11 +48,19 @@ export async function signUp({ email, username }: SignUpInput): Promise<AuthResu
   if (email === 'terdaftar@now.test') return { error: 'email_taken' };
   if (username === 'sudah.dipakai') return { error: 'username_taken' };
   if (email === 'offline@now.test') return { error: 'network' };
-  return succeed();
+  return succeed(true);
 }
 
 export function signOut() {
-  setSignedIn(false);
+  setSession(false, false);
+}
+
+export function finishOnboarding() {
+  setSession(signedIn, false);
+}
+
+export function useNeedsOnboarding() {
+  return useSyncExternalStore(subscribe, () => needsOnboarding);
 }
 
 export function useSignedIn() {

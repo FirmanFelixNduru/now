@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     color: colors.text,
   },
-  multiline: { textAlignVertical: 'top' },
+  multiline: { minHeight: 88, textAlignVertical: 'top' },
   focused: { borderColor: colors.text },
   errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs, marginTop: space.xs },
   errorText: { ...typography.caption, color: colors.text, flex: 1 },

@@ -12,6 +12,7 @@ import { Alert, StyleSheet, TextInput } from 'react-native';
 import RootLayout from '../../app/_layout';
 import Login from '../../app/login';
 import NewPost from '../../app/new-post';
+import Onboarding from '../../app/onboarding';
 import Register from '../../app/register';
 import TabsLayout from '../../app/(tabs)/_layout';
 import Community from '../../app/(tabs)/community';
@@ -25,6 +26,7 @@ const routes = {
   _layout: RootLayout,
   login: Login,
   register: Register,
+  onboarding: Onboarding,
   'new-post': NewPost,
   '(tabs)/_layout': TabsLayout,
   '(tabs)/index': Beranda,
@@ -101,6 +103,12 @@ function expectHome() {
   expect(screen).toHavePathname('/');
   expect(screen.getByRole('header', { name: 'Beranda' })).toBeTruthy();
   expect(screen.getByRole('button', { name: /^Beranda\b/, selected: true })).toBeTruthy();
+}
+
+// A new account lands on onboarding (F1-2), not on Beranda.
+function expectOnboarding() {
+  expect(screen).toHavePathname('/onboarding');
+  expect(screen.getByRole('header', { name: 'Kenalan dulu' })).toBeTruthy();
 }
 
 const noTabs = () =>
@@ -441,7 +449,7 @@ describe('Register', () => {
     expect(button('Daftar').props.accessibilityState).toMatchObject({ busy: false });
   });
 
-  it('sends normalised values and lands on Beranda (criteria 12 and 13)', async () => {
+  it('sends normalised values and lands on onboarding (criteria 12 and 13)', async () => {
     const signUp = jest.spyOn(session, 'signUp');
     await start();
     await press('Daftar');
@@ -470,7 +478,8 @@ describe('Register', () => {
 
     await wait();
 
-    expectHome();
+    expectOnboarding();
+    noTabs();
     expect(router.canGoBack()).toBe(false);
     expectInputNotInRoute();
   });
@@ -486,7 +495,7 @@ describe('Register', () => {
     await fireEvent(input('Kata sandi'), 'submitEditing');
     await wait();
 
-    expectHome();
+    expectOnboarding();
   });
 });
 
