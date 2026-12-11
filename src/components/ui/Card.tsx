@@ -8,7 +8,7 @@ type CardTone = 'surface' | keyof typeof cardGradients;
 type CardProps = {
   tone?: CardTone;
   children: ReactNode;
-  /** Layout only: height, flex, margin. */
+  /** Layout only: size, flex, margin. Poster cards may also override padding and borderRadius. */
   style?: StyleProp<ViewStyle>;
 } & (
   | { onPress?: undefined }

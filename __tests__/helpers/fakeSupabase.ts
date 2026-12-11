@@ -11,7 +11,8 @@ export type FakeMethod =
   | 'signUp'
   | 'signOut'
   | 'is_username_available'
-  | 'save_onboarding';
+  | 'save_onboarding'
+  | 'profiles';
 
 type Credentials = { email: string; password: string; options?: { data?: object } };
 
@@ -87,6 +88,18 @@ export const supabase = {
     startAutoRefresh: async () => {},
     stopAutoRefresh: async () => {},
   },
+  // Only the chain F2-1 uses: from(table).select(cols).eq(col, val).single().
+  from: (table: string) => ({
+    select: (cols: string) => ({
+      eq: (col: string, val: unknown) => ({
+        async single() {
+          // No delay, so the older tests do not get slower.
+          const next = await request('profiles', [table, cols, col, val], false);
+          return { data: { display_name: 'Dina Run' }, error: null, status: 200, ...next };
+        },
+      }),
+    }),
+  }),
   async rpc(name: 'is_username_available' | 'save_onboarding', args: Record<string, unknown>) {
     // The username check answers at once, so a whole sign-up still takes FAKE_DELAY_MS.
     const next = await request(name, [args], name === 'save_onboarding');

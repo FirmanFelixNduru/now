@@ -13,6 +13,8 @@ jest.mock('expo-router/build/views/Splash', () => ({
   hide: () => mockHide(),
 }));
 
+const HOME_HEADER = /^Good (Morning|Afternoon|Evening)/;
+
 afterAll(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
@@ -46,7 +48,7 @@ it('keeps the splash up, then opens Beranda for a stored session without showing
   await act(async () => fake.emit('INITIAL_SESSION', { user: { id: 'user-a' } }));
 
   expect(screen).toHavePathname('/');
-  expect(screen.getByRole('header', { name: 'Beranda' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: HOME_HEADER })).toBeTruthy();
   expect(screen.queryByRole('header', { name: 'now', includeHiddenElements: true })).toBeNull();
   expect(mockHide).toHaveBeenCalled();
 }, 30_000);

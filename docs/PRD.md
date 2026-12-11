@@ -36,9 +36,12 @@ Aturan akun:
 Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goals · topik diminati.
 
 ### 3. Beranda
-- Sapaan "Good Morning / Good Afternoon (username)"; "Good Evening" untuk malam.
-- Pilihan instruktur (data dummy dulu): nama, sertifikasi, olahraga.
-- Notifikasi: ikon lonceng dengan penanda belum dibaca; isinya like, follow baru, dan balasan.
+- Sapaan "Good Morning / Good Afternoon (nama depan)"; "Good Evening" untuk malam. Nama depan = kata
+  pertama nama tampilan.
+- Pilihan instruktur (data dummy dulu): satu kartu besar (nama, label, olahraga, sertifikasi), lalu
+  kartu kecil yang digeser ke samping (nama, olahraga).
+- Notifikasi: ikon lonceng di kanan atas dengan penanda jumlah belum dibaca (angka, bukan hanya
+  warna); isinya like, follow baru, dan balasan.
 
 ### 4. Community
 - Feed mirip Threads: teks, foto, video.

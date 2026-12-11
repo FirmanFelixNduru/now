@@ -103,9 +103,11 @@ function expectInputNotInRoute() {
   expect(route).not.toContain('dina@now.test');
 }
 
+const HOME_HEADER = /^Good (Morning|Afternoon|Evening)/;
+
 function expectHome() {
   expect(screen).toHavePathname('/');
-  expect(screen.getByRole('header', { name: 'Beranda' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: HOME_HEADER })).toBeTruthy();
   expect(screen.getByRole('button', { name: /^Beranda\b/, selected: true })).toBeTruthy();
 }
 

@@ -174,7 +174,7 @@ function expectStep(number: number, title: string) {
 
 function expectHome() {
   expect(screen).toHavePathname('/');
-  expect(header('Beranda')).toBeTruthy();
+  expect(screen.getByRole('header', { name: /^Good (Morning|Afternoon|Evening)/ })).toBeTruthy();
 }
 
 function expectInputNotInRoute() {

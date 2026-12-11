@@ -1,8 +1,9 @@
 // Criterion 16, as far as Jest can show it. Jest does no layout, so clipping at the largest
 // system font size still has to be checked on a phone.
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
+import Beranda from '../../app/(app)/(tabs)/index';
 import NewPost from '../../app/(app)/new-post';
 import Profile from '../../app/(app)/(tabs)/profile';
 import Login from '../../app/login';
@@ -23,6 +24,7 @@ import {
   type OnboardingDraft,
 } from '../../src/features/onboarding/steps';
 import { cardGradients } from '../../src/theme';
+import { fake } from '../helpers/fakeSupabase';
 
 jest.mock('@expo/vector-icons/Ionicons', () => {
   const { createElement } = require('react');
@@ -80,7 +82,7 @@ const draft: OnboardingDraft = {
 };
 
 // Every base component in every state (except the avatar circle below), plus the F0-3, F1-1 and
-// F1-2 screens.
+// F1-2 screens. Beranda (F2-1) needs a session and has its own test below.
 const everything = (
   <>
     <Button label="Masuk" onPress={noop} />
@@ -117,9 +119,7 @@ const everything = (
   </>
 );
 
-it('gives no text, or container of text, a fixed or maximum height', async () => {
-  await render(everything);
-
+function expectNoFixedTextHeight() {
   const nodes = screen.container.queryAll(
     (node) => node.type === 'Text' || node.type === 'TextInput' || hasText(node),
   );
@@ -135,7 +135,24 @@ it('gives no text, or container of text, a fixed or maximum height', async () =>
   expect(
     screen.container.queryAll((node) => node.props.allowFontScaling === false),
   ).toHaveLength(0);
+}
+
+it('gives no text, or container of text, a fixed or maximum height', async () => {
+  await render(everything);
+
+  expectNoFixedTextHeight();
 }, 30000); // the first render can be slow on a cold cache
+
+// F2-1 criterion 6.
+it('gives no text on a loaded Beranda a fixed or maximum height', async () => {
+  fake.emit('SIGNED_IN', { user: { id: 'user-a' } });
+  await render(<Beranda />);
+  await act(async () => {});
+  expect(screen.getByText('Dina.')).toBeTruthy();
+  expect(screen.getByText('Maya')).toBeTruthy();
+
+  expectNoFixedTextHeight();
+}, 30000);
 
 it.each([32, 40, 48, 64, 80] as const)(
   'keeps the avatar initial inside the %s circle at the capped font scale',

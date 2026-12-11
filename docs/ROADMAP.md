@@ -11,7 +11,7 @@
 - [x] F1-3 Supabase lokal, auth, profil
 
 ## F2 — Beranda
-- [ ] F2-1 Sapaan dan daftar instruktur dummy
+- [x] F2-1 Sapaan dan daftar instruktur dummy
 - [ ] F2-2 Lonceng dan daftar notifikasi (dummy)
 
 ## F3 — Community

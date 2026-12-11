@@ -32,12 +32,13 @@ const routes = {
 };
 
 const TABS = [
-  { label: 'Beranda', path: '/', description: 'Sapaan, pilihan instruktur, dan notifikasi akan tampil di sini.' },
+  { label: 'Beranda', path: '/', description: 'Instruktur · Coach' },
   { label: 'Community', path: '/community', description: 'Utas dan story dari komunitas akan tampil di sini.' },
   { label: 'Search', path: '/search', description: 'Cari nama dan buka profil di sini.' },
   { label: 'Profil', path: '/profile', description: 'Bio, streak, dan utasmu akan tampil di sini.' },
 ];
 
+const HOME_HEADER = /^Good (Morning|Afternoon|Evening)/;
 const hidden = { includeHiddenElements: true };
 const tabName = (label: string) => new RegExp(`^${label}\\b`);
 const tab = (label: string) => screen.getByRole('button', { name: tabName(label) });
@@ -91,13 +92,14 @@ describe('tab bar', () => {
     await start();
 
     expect(screen).toHavePathname('/');
-    expect(screen.getByRole('header', { name: 'Beranda' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: HOME_HEADER })).toBeTruthy();
     expect(screen.getByText(TABS[0].description)).toBeTruthy();
 
     const slots = screen
       .getAllByRole('button')
       .map((node) => String(node.props.accessibilityLabel ?? '').split(',')[0]);
-    expect(slots).toEqual(['Beranda', 'Community', 'Buat utas', 'Search', 'Profil']);
+    // The first button belongs to the Beranda content (F2-1), the rest are the tab bar.
+    expect(slots).toEqual(['Notifikasi', 'Beranda', 'Community', 'Buat utas', 'Search', 'Profil']);
     for (const { label } of TABS) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
@@ -153,7 +155,7 @@ describe('new post slot', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Batal' }));
 
     expect(screen).toHavePathname('/');
-    expect(screen.getByRole('header', { name: 'Beranda' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: HOME_HEADER })).toBeTruthy();
   });
 
   it('gives "Buat utas" and "Batal" a touch target of at least 44', async () => {

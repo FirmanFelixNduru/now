@@ -51,8 +51,8 @@ describe('token values', () => {
     const dark = { text: '#0A0A0A', textMuted: '#1F1F1F' };
     const light = { text: '#FFFFFF', textMuted: '#FFFFFF' };
     expect(cardGradients).toStrictEqual({
-      instructorFeatured: { angle: 135, from: '#FDBA74', to: '#F97316', ...dark },
-      instructor: { angle: 160, from: '#FED7AA', to: '#FB923C', ...dark },
+      instructorFeatured: { angle: 149, from: '#FDBA74', to: '#F97316', ...dark },
+      instructor: { angle: 153, from: '#FDBA74', to: '#F97316', ...dark },
       terracotta: { angle: 150, from: '#A06844', to: '#85512F', ...light },
       mauve: { angle: 150, from: '#A65D7C', to: '#8A4663', ...light },
       teal: { angle: 150, from: '#47806F', to: '#33665A', ...light },
@@ -80,7 +80,7 @@ describe('token values', () => {
   });
 
   it('has the radius, typography and pressed opacity from the contract', () => {
-    expect(radius).toStrictEqual({ sm: 12, md: 16, full: 999 });
+    expect(radius).toStrictEqual({ sm: 12, md: 16, lg: 24, full: 999 });
     expect(pressedOpacity).toBe(0.7);
     const entry = (fontSize: number, lineHeight: number, fontWeight: string) => ({
       fontSize,
@@ -89,6 +89,8 @@ describe('token values', () => {
     });
     expect(typography).toStrictEqual({
       wordmark: { ...entry(64, 64, '800'), letterSpacing: -2.5 },
+      greeting: { ...entry(44, 46, '800'), letterSpacing: -1.5 },
+      featuredName: { ...entry(52, 52, '800'), letterSpacing: -2 },
       display: { ...entry(28, 34, '800'), letterSpacing: -0.5 },
       title: entry(22, 28, '700'),
       heading: entry(18, 24, '700'),

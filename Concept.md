@@ -10,7 +10,7 @@ Halaman Selanjutnya : Optional Personalization Onboarding
 - Topik yang diminati
 
 Dashboard Beranda :
-- Header Greeting, - Greeting: Good Morning / Good Afternoon (Username)
+- Header Greeting, - Greeting: Good Morning / Good Afternoon (Nama Depan)
 - Pilihan Instruktur (nanti buat dummy disini) : disini ada nama instruktur, certified apa, olahraga nya apa, 
 - fitur notifikasi, disitu ada like, notifkasi dan follow
 
