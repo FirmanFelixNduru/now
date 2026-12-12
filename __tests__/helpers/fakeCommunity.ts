@@ -396,6 +396,12 @@ export function fetchOwnUsername(): Promise<{
   return Promise.resolve({ username: OWN_NAME, error: null });
 }
 
+// fakeSearch keeps follow state for accounts that have no dummy post.
+const followListeners: ((authorId: string, following: boolean) => void)[] = [];
+export function onFollow(listener: (typeof followListeners)[number]): void {
+  followListeners.push(listener);
+}
+
 export function setFollowingAuthor(
   authorId: string,
   following: boolean,
@@ -406,6 +412,7 @@ export function setFollowingAuthor(
   for (const post of store.posts) {
     if (post.authorId === authorId) post.followingAuthor = following;
   }
+  for (const listener of followListeners) listener(authorId, following);
   return Promise.resolve({ error: null });
 }
 

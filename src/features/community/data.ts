@@ -137,7 +137,7 @@ function toMedia(row: Row, urls: Map<string, string>): PostMedia | null {
 }
 
 // Accepts `author_labels` from the views and the embedded `account_labels` rows. Order is fixed.
-function toLabels(value: unknown): AccountLabelKind[] {
+export function toLabels(value: unknown): AccountLabelKind[] {
   if (!Array.isArray(value)) return [];
   const names = value.map((item) => (typeof item === 'string' ? item : (item as Row | null)?.label));
   return (['coach', 'partner'] as const).filter((kind) => names.includes(kind));

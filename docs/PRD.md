@@ -60,7 +60,11 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 
 ### 5. Search
 - Hanya mencari nama dan membuka profil, mirip Threads.
-- Sebelum mengetik: tampilkan pilihan profil.
+- Sebelum mengetik: tampilkan pilihan profil, maksimal 9, akun berlabel dulu lalu akun terbaru.
+- Kartu pilihan tanpa jumlah pengikut (diganti olahraga favorit) sampai F5-1.
+- Cari minimal 2 huruf, maksimal 20 hasil. Diri sendiri tidak muncul di hasil cari.
+- Profil orang lain berisi nama, username, label, bio, olahraga favorit, Ikuti, dan Blokir; utas akun itu
+  menyusul di F5-1.
 
 ### 6. Profil pribadi
 - Bio, olahraga favorit, pencapaian (contoh: "JRF Marathon 2025 Finisher").

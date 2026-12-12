@@ -39,6 +39,17 @@ export function useBlock(onBlocked: (authorId: string) => void) {
   };
 }
 
+export function confirmUnblock(username: string, onConfirm: () => void) {
+  Alert.alert(
+    `Buka blokir ${username}?`,
+    'Kalian bisa saling melihat utas dan story lagi. Follow sebelumnya tidak kembali.',
+    [
+      { text: 'Batal', style: 'cancel' },
+      { text: 'Buka blokir', onPress: onConfirm },
+    ],
+  );
+}
+
 export function openSafetyMenu(
   target: { kind: ReportKind; id: string; author: string; authorId: string },
   block: (author: string, authorId: string) => void,

@@ -13,6 +13,7 @@ export default function AppLayout() {
       <Stack.Screen name="report" options={{ presentation: 'modal' }} />
       <Stack.Screen name="blocked" />
       <Stack.Screen name="post/[id]" />
+      <Stack.Screen name="user/[username]" />
       <Stack.Screen name="story/[username]" options={{ presentation: 'fullScreenModal' }} />
     </Stack>
   );

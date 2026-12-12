@@ -7,7 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Button } from '../../src/components/ui/Button';
-import { fetchBlockedUsers, unblockUser, type BlockedUser } from '../../src/features/safety/data';
+import { fetchBlockedUsers, unblockUser } from '../../src/features/safety/data';
+import { confirmUnblock } from '../../src/features/safety/menu';
 import { colors, pressedOpacity, space, typography } from '../../src/theme';
 
 // A direct deep link has no history to go back to.
@@ -105,16 +106,6 @@ function BlockedList() {
     );
   };
 
-  const confirm = ({ userId, username }: BlockedUser) =>
-    Alert.alert(
-      `Buka blokir ${username}?`,
-      'Kalian bisa saling melihat utas dan story lagi. Follow sebelumnya tidak kembali.',
-      [
-        { text: 'Batal', style: 'cancel' },
-        { text: 'Buka blokir', onPress: () => void unblock(userId) },
-      ],
-    );
-
   return (
     <FlatList
       data={result.users}
@@ -132,7 +123,7 @@ function BlockedList() {
             size="sm"
             variant="outline"
             loading={busyId === item.userId}
-            onPress={() => confirm(item)}
+            onPress={() => confirmUnblock(item.username, () => void unblock(item.userId))}
           />
         </View>
       )}

@@ -67,6 +67,13 @@ function builder(table: string) {
 export const supabase = {
   ...auth,
   from: (table: string) => builder(table),
+  // Recorded as table "rpc:<name>" with one op ['rpc', args?]; queue with answer('rpc:<name>', ...).
+  rpc: (name: string, ...args: unknown[]) => {
+    const table = `rpc:${name}`;
+    calls.push({ table, ops: [['rpc', ...args]] });
+    events.push(table);
+    return Promise.resolve({ data: null, error: null, status: 200, ...queue[table]?.shift() });
+  },
   storage: {
     from: (bucket: string) => {
       buckets.push(bucket);

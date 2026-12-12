@@ -11,6 +11,7 @@ import NewPost from '../app/(app)/new-post';
 import Notifications from '../app/(app)/notifications';
 import Post from '../app/(app)/post/[id]';
 import Story from '../app/(app)/story/[username]';
+import User from '../app/(app)/user/[username]';
 import Onboarding from '../app/onboarding';
 import Register from '../app/register';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
@@ -22,6 +23,7 @@ import Search from '../app/(app)/(tabs)/search';
 import { signIn, signOut } from '../src/features/auth/session';
 
 jest.mock('../src/features/community/data', () => jest.requireActual('./helpers/fakeCommunity'));
+jest.mock('../src/features/search/data', () => jest.requireActual('./helpers/fakeSearch'));
 
 const routes = {
   _layout: RootLayout,
@@ -35,6 +37,7 @@ const routes = {
   '(app)/notifications': Notifications,
   '(app)/post/[id]': Post,
   '(app)/story/[username]': Story,
+  '(app)/user/[username]': User,
   '(app)/(tabs)/_layout': TabsLayout,
   '(app)/(tabs)/index': Beranda,
   '(app)/(tabs)/community': Community,
@@ -46,7 +49,7 @@ const routes = {
 const TABS = [
   { label: 'Beranda', path: '/', description: 'Instruktur · Coach' },
   { label: 'Community', path: '/community', header: 'Ruang', description: 'Utas terbaru' },
-  { label: 'Search', path: '/search', description: 'Cari nama dan buka profil di sini.' },
+  { label: 'Search', path: '/search', description: 'Raka Pratama' },
   { label: 'Profil', path: '/profile', description: 'Bio, streak, dan utasmu akan tampil di sini.' },
 ];
 
@@ -378,6 +381,53 @@ describe('stories', () => {
       expect(screen.queryByRole('header', { name: 'Story baru' })).toBeNull();
     },
   );
+});
+
+// F4-1 acceptance criteria 11 and 12: the routes around another account's profile.
+describe('profiles', () => {
+  const card = () => screen.getByRole('button', { name: /^Raka Pratama, @raka\.run/ });
+  const back = () => fireEvent.press(screen.getByRole('button', { name: 'Kembali' }));
+
+  it('opens a profile from a pick without a tab bar and returns to Search', async () => {
+    await start();
+    await fireEvent.press(tab('Search'));
+
+    await fireEvent.press(card());
+
+    expect(screen).toHavePathname('/user/raka.run');
+    expect(screen.getByRole('header', { name: '@raka.run' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: tabName('Community') })).toBeNull();
+
+    await back();
+
+    expect(screen).toHavePathname('/search');
+    expect(card()).toBeTruthy();
+  });
+
+  it('goes to "/search" on "Kembali" after a direct link without history', async () => {
+    await start('/user/raka.run');
+    expect(screen).toHavePathname('/user/raka.run');
+
+    await back();
+
+    expect(screen).toHavePathname('/search');
+  });
+
+  it('replaces the own username with the Profil tab', async () => {
+    await start('/user/dina.run');
+
+    expect(screen).toHavePathname('/profile');
+    expect(screen.queryByRole('button', { name: 'Ikuti dina.run' })).toBeNull();
+  });
+
+  it('sends a signed-out visitor of a profile to Login', async () => {
+    await act(async () => signOut());
+
+    await start('/user/raka.run');
+
+    expect(screen).toHavePathname('/login');
+    expect(screen.queryByText('Raka Pratama')).toBeNull();
+  });
 });
 
 // F1-3 acceptance criterion 8: only these may sit outside the guarded (app) group.

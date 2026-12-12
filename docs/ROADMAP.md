@@ -23,11 +23,13 @@
   - Catatan uji: skrip cek API meninggalkan utas akun `qa.*` di database lokal sehingga utas demo dan lama tidak terlihat. Cek API berikutnya harus membersihkan data buatannya sendiri di akhir (hanya akun yang ia buat) atau memakai database terpisah.
 
 ## F4 — Search
-- [ ] F4-1 Pilihan profil dan cari nama
+- [x] F4-1 Pilihan profil dan cari nama
+  - Temuan uji HP, belum diperbaiki: saat server tidak menjawab, pesan gagal muat baru muncul setelah sekitar 74 detik (dugaan: baca dicoba ulang otomatis, masing-masing 15 detik), padahal batas yang dimaksud 15 detik.
 
 ## F5 — Profil
 - [ ] F5-1 Bio, olahraga favorit, pencapaian, utas sendiri, settings
   - Dari audit F3-4, putuskan saat merancang F5-1: (a) akun yang diblokir bisa membaca kolom profil pemblokir lagi dengan memblokir balik; (b) pemblokir tidak bisa melaporkan konten akun yang sudah ia blokir, padahal orang lain masih melihatnya.
+  - Dari audit F4-1 (risiko rendah, diterima): lewat API, akun yang diblokir masih bisa menduga ia diblokir dengan membandingkan pencarian profil (kosong) dan cek ketersediaan username (terpakai).
 - [ ] F5-2 Streak
 - [ ] F5-3 Kartu smartwatch dengan data dummy
 

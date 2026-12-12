@@ -25,6 +25,8 @@ ke Supabase.
   pembuat story; `recipient_id` diisi trigger)
 - Fungsi internal ada di skema `private` (tidak diekspos API), mis. `private.blocked_between` (dua arah) dan
   `private.has_blocked` (satu arah)
+- Search dan profil orang lain: view `profile_card` serta fungsi `search_profiles` dan `profile_picks`, semuanya
+  berjalan dengan hak pemanggil sehingga RLS blokir berlaku
 - `notifications`, `notification_settings`, `push_tokens`
 - `health_daily` (steps, kalori terbakar, menit exercise)
 
