@@ -20,7 +20,8 @@ const OTHER = '0c1d2e3f-0000-4000-8000-000000000002';
 const PATH = /^[0-9a-f-]{36}\/[A-Za-z0-9_-]{1,64}\.(jpg|mp4|mov)$/;
 const CONSOLE = ['log', 'info', 'warn', 'error', 'debug', 'trace'] as const;
 const SERVER_COLUMNS = ['id', 'author_id', 'like_count', 'reply_count', 'created_at', 'expires_at', 'recipient_id'];
-const REPLY_COLUMNS = 'id, post_id, text, created_at, author:profiles!author_id(username)';
+const REPLY_COLUMNS =
+  'id, post_id, author_id, text, created_at, author:profiles!author_id(username, account_labels(label))';
 
 let n = 0;
 let uid = '';
@@ -80,7 +81,7 @@ describe('criterion 13: queries', () => {
 
   it('fetchPost reads the post then up to 200 replies oldest first', async () => {
     rec.answer('post_list', { data: row() });
-    rec.answer('replies', { data: [{ id: 'r1', post_id: POST, text: 'Hai', created_at: 't', author: { username: 'sari' } }] });
+    rec.answer('replies', { data: [{ id: 'r1', post_id: POST, author_id: OTHER, text: 'Hai', created_at: 't', author: { username: 'sari' } }] });
 
     const result = await data.fetchPost(POST);
 
@@ -88,7 +89,7 @@ describe('criterion 13: queries', () => {
       ['post_list', ['select', '*'], ['eq', 'id', POST], ['maybeSingle']],
       ['replies', ['select', REPLY_COLUMNS], ['eq', 'post_id', POST], ...ascending, ['limit', 200]],
     ]);
-    expect(result.replies).toEqual([{ id: 'r1', postId: POST, authorUsername: 'sari', authorLabels: [], text: 'Hai', createdAt: 't' }]);
+    expect(result.replies).toEqual([{ id: 'r1', postId: POST, authorId: OTHER, authorUsername: 'sari', authorLabels: [], text: 'Hai', createdAt: 't' }]);
   });
 
   it.each([
@@ -504,5 +505,43 @@ describe('criterion 16: upload before insert', () => {
     const { post } = await data.createPost({ text: '', media: photo });
 
     expect(post?.media).toMatchObject({ kind: 'photo', uri: rec.signedUrl('u/new.jpg') });
+  });
+});
+
+// F3-4 criterion 14.
+describe('F3-4 criterion 14: account labels', () => {
+  it.each([
+    ['both, in fixed order', ['partner', 'coach'], ['coach', 'partner']],
+    ['unknown and duplicate values dropped', ['admin', 'coach', 'coach', 5, null], ['coach']],
+    ['not an array', 'coach', []],
+    ['missing', undefined, []],
+  ])('views: %s', async (_n, author_labels, expected) => {
+    rec.answer('post_list', { data: [row({ author_labels })] });
+    rec.answer('story_list', { data: [row({ author_labels })] });
+
+    expect((await data.fetchFeed()).posts[0]?.authorLabels).toEqual(expected);
+    const [group] = (await data.fetchStoryGroups()).groups;
+    expect(group?.authorLabels).toEqual(expected);
+    expect(group?.stories[0]?.authorLabels).toEqual(expected);
+  });
+
+  it.each([
+    ['object', (profile: object) => profile],
+    ['one-item array', (profile: object) => [profile]],
+  ])('replies: embedded account_labels as %s, with authorId', async (_n, shape) => {
+    const author = shape({
+      username: 'sari',
+      account_labels: [{ label: 'partner' }, { label: 'admin' }, { label: 'coach' }],
+    });
+    const reply = { id: 'r', post_id: POST, author_id: OTHER, text: 'x', created_at: 't', author };
+    rec.answer('post_list', { data: row() });
+    rec.answer('replies', { data: [reply] }, { data: reply });
+
+    const [read] = (await data.fetchPost(POST)).replies;
+    const created = (await data.createReply(POST, 'x')).reply;
+
+    for (const item of [read, created]) {
+      expect(item).toMatchObject({ authorId: OTHER, authorLabels: ['coach', 'partner'] });
+    }
   });
 });

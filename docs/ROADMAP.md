@@ -18,13 +18,16 @@
 - [x] F3-1 Feed dan upload utas (dummy)
 - [x] F3-2 Story life update
 - [x] F3-3 Sambungkan ke Supabase: posting, media, like, balas, follow, story (termasuk balasan story privat ke pembuatnya beserta aturan aksesnya)
-- [ ] F3-4 Label Coach dan Partner, lapor, blokir
+- [x] F3-4 Label Coach dan Partner, lapor, blokir
+  - Keterbatasan: feed hanya memuat 50 utas terbaru tanpa paginasi; utas yang lebih lama tidak bisa dilihat.
+  - Catatan uji: skrip cek API meninggalkan utas akun `qa.*` di database lokal sehingga utas demo dan lama tidak terlihat. Cek API berikutnya harus membersihkan data buatannya sendiri di akhir (hanya akun yang ia buat) atau memakai database terpisah.
 
 ## F4 — Search
 - [ ] F4-1 Pilihan profil dan cari nama
 
 ## F5 — Profil
 - [ ] F5-1 Bio, olahraga favorit, pencapaian, utas sendiri, settings
+  - Dari audit F3-4, putuskan saat merancang F5-1: (a) akun yang diblokir bisa membaca kolom profil pemblokir lagi dengan memblokir balik; (b) pemblokir tidak bisa melaporkan konten akun yang sudah ia blokir, padahal orang lain masih melihatnya.
 - [ ] F5-2 Streak
 - [ ] F5-3 Kartu smartwatch dengan data dummy
 

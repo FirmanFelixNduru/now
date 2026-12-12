@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/Button';
 import { colors, pressedOpacity, radius, space, typography } from '../../theme';
 import { currentUserId } from '../auth/session';
 import { formatAge } from '../notifications/format';
+import { openSafetyMenu, OptionsButton, useBlock } from '../safety/menu';
 import {
   isTrustedMediaUri,
   setFollowingAuthor,
@@ -153,9 +154,18 @@ type PostCardProps = {
   onOpen?: () => void;
   onLikeChange: (post: Post) => void;
   onFollowChange?: (authorId: string, following: boolean) => void;
+  // Enables the report and block menu on other people's threads.
+  onBlocked?: (authorId: string) => void;
 };
 
-export function PostCard({ post, onOpen, onLikeChange, onFollowChange }: PostCardProps) {
+export function PostCard({
+  post,
+  onOpen,
+  onLikeChange,
+  onFollowChange,
+  onBlocked,
+}: PostCardProps) {
+  const block = useBlock((authorId) => onBlocked?.(authorId));
   const { authorUsername: author, authorLabels, text, media, likedByMe, likeCount } = post;
   const [busy, setBusy] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
@@ -201,15 +211,24 @@ export function PostCard({ post, onOpen, onLikeChange, onFollowChange }: PostCar
     if (result && !result.error) onFollowChange(post.authorId, next);
     else Alert.alert('Ikuti', 'Belum bisa diperbarui. Coba lagi.');
   };
-  // The follow button is absolute, so its measured width keeps the header text clear of it.
+  // The header buttons are absolute, so their measured width keeps the header text clear of them.
   const [followWidth, setFollowWidth] = useState(0);
   const showFollow = !!onFollowChange && post.authorId !== currentUserId();
+  const showOptions = !!onBlocked && post.authorId !== currentUserId();
+  const showCorner = showFollow || showOptions;
+  // The options icon may sit closer to the card edge, which leaves more room for the name.
+  const cornerShift = showOptions ? space.lg - space.xs : 0;
 
   // A playable video sits next to the card's Pressable, not inside it, so TalkBack reaches its button.
   const playable = media?.kind === 'video' && media.uri !== null && isTrustedMediaUri(media.uri);
   const content = (
     <>
-      <View style={[styles.header, showFollow && { paddingRight: followWidth + space.sm }]}>
+      <View
+        style={[
+          styles.header,
+          showCorner && { paddingRight: followWidth - cornerShift + space.sm },
+        ]}
+      >
         <Avatar name={author} size={44} />
         <View style={styles.author}>
           <Text numberOfLines={2} style={styles.username}>
@@ -244,16 +263,32 @@ export function PostCard({ post, onOpen, onLikeChange, onFollowChange }: PostCar
         <View style={styles.content}>{content}</View>
       )}
       {/* After the card content in reading order, outside the Pressable, so TalkBack reaches it as its own button. */}
-      {showFollow && (
-        <View style={styles.follow} onLayout={(e) => setFollowWidth(e.nativeEvent.layout.width)}>
-          <Button
-            size="sm"
-            variant={post.followingAuthor ? 'secondary' : 'outline'}
-            label={post.followingAuthor ? 'Mengikuti' : 'Ikuti'}
-            accessibilityLabel={`${post.followingAuthor ? 'Berhenti mengikuti' : 'Ikuti'} ${author}`}
-            loading={followBusy}
-            onPress={() => void toggleFollow()}
-          />
+      {showCorner && (
+        <View
+          style={[styles.follow, showOptions && { right: space.xs }]}
+          onLayout={(e) => setFollowWidth(e.nativeEvent.layout.width)}
+        >
+          {showFollow && (
+            <Button
+              size="sm"
+              variant={post.followingAuthor ? 'secondary' : 'outline'}
+              label={post.followingAuthor ? 'Mengikuti' : 'Ikuti'}
+              accessibilityLabel={`${post.followingAuthor ? 'Berhenti mengikuti' : 'Ikuti'} ${author}`}
+              loading={followBusy}
+              onPress={() => void toggleFollow()}
+            />
+          )}
+          {showOptions && (
+            <OptionsButton
+              label={`Opsi utas ${author}`}
+              onPress={() =>
+                openSafetyMenu(
+                  { kind: 'post', id: post.id, author, authorId: post.authorId },
+                  block,
+                )
+              }
+            />
+          )}
         </View>
       )}
       {media && playable && <MediaView media={media} author={author} />}
@@ -301,7 +336,14 @@ const styles = StyleSheet.create({
   content: { gap: space.md },
   pressed: { opacity: pressedOpacity },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  follow: { position: 'absolute', top: space.lg, right: space.lg, zIndex: 1 },
+  follow: {
+    position: 'absolute',
+    top: space.lg,
+    right: space.lg,
+    zIndex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   author: { flex: 1, gap: space.xs },
   username: { ...typography.label, fontWeight: '700', color: colors.text },
   meta: {

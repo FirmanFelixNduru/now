@@ -17,12 +17,14 @@ ke Supabase.
 - `profiles` (username, nama tampilan, bio) dan `profile_private` (rentang usia, hanya pemilik)
 - `user_sports`, `user_goals`, `user_topics`, `achievements`
 - `account_labels` (coach, partner), `certifications`
-- `follows`, `blocks`, `reports`
+- `follows`, `blocks`, `reports` (utas, balasan, story; hanya bisa di-insert klien). Admin membaca antrean lewat
+  view `private.report_queue`
 - `posts`, `likes`, `replies`: satu media per utas langsung di kolom `posts` (`media_kind`, `media_path`,
   `thumb_path` pratinjau video, ukuran, durasi); tabel `post_media` tidak dibuat. Jumlah suka/balasan dihitung server.
 - `stories` (dengan `expires_at`, kolom media yang sama), `story_views`, `story_replies` (balasan privat ke
   pembuat story; `recipient_id` diisi trigger)
-- Fungsi internal ada di skema `private` (tidak diekspos API), mis. `private.blocked_between` (diisi di F3-4)
+- Fungsi internal ada di skema `private` (tidak diekspos API), mis. `private.blocked_between` (dua arah) dan
+  `private.has_blocked` (satu arah)
 - `notifications`, `notification_settings`, `push_tokens`
 - `health_daily` (steps, kalori terbakar, menit exercise)
 
@@ -41,6 +43,11 @@ ke Supabase.
 - Semua tabel memakai RLS.
 - Sesi login disimpan terenkripsi di SecureStore.
 - `account_labels` hanya bisa ditulis admin.
+- Blokir ditegakkan di database untuk kedua arah (utas, balasan, story, profil, follow, media). Laporan tidak bisa
+  dibaca klien.
+- Admin di Studio: beri/cabut label dengan menambah/menghapus baris `account_labels`. Laporan: buka
+  `private.report_queue`; untuk menurunkan konten, hapus baris di `posts`/`replies`/`stories`, hapus berkasnya di
+  bucket `media`, lalu set `reports.status = 'actioned'` dan `handled_at` (tolak: `'dismissed'`).
 - Data kesehatan termasuk data pribadi spesifik menurut UU PDP (UU 27/2022): minta persetujuan
   eksplisit, privat secara default, sediakan hapus akun.
 - Rentang usia, wellness goals, dan notifikasi hanya bisa dibaca pemiliknya.

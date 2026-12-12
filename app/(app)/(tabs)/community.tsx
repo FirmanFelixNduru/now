@@ -55,6 +55,18 @@ export default function CommunityScreen() {
         },
     );
 
+  // Drop the cards at once, then reload the feed and the story strip.
+  const removeAuthor = (authorId: string) => {
+    setResult(
+      (current) =>
+        current && {
+          ...current,
+          posts: current.posts.filter((item) => item.authorId !== authorId),
+        },
+    );
+    setAttempt((n) => n + 1);
+  };
+
   const state = !result ? (
     <ActivityIndicator
       accessible
@@ -104,7 +116,7 @@ export default function CommunityScreen() {
             <Text accessibilityRole="header" style={styles.title}>
               Ruang
             </Text>
-            <StoryStrip />
+            <StoryStrip key={attempt} />
             <Text accessibilityRole="header" style={styles.section}>
               Utas terbaru
             </Text>
@@ -118,6 +130,7 @@ export default function CommunityScreen() {
               onOpen={() => router.push(`/post/${item.id}`)}
               onLikeChange={replacePost}
               onFollowChange={replaceFollow}
+              onBlocked={removeAuthor}
             />
           </View>
         )}

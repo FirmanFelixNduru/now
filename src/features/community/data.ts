@@ -2,6 +2,7 @@
 // Never log: post text, usernames, paths and media URLs are personal data.
 import type { AccountLabelKind } from '../../components/ui/AccountLabels';
 import { supabase } from '../../lib/supabase';
+import { UUID } from '../../lib/uuid';
 import { currentUserId } from '../auth/session';
 import { uploadMedia, type StoredMedia } from './upload';
 import { validatePost, validateReply } from './validation';
@@ -22,7 +23,7 @@ export type Post = {
   id: string;
   authorId: string;
   authorUsername: string;
-  authorLabels: AccountLabelKind[]; // always [] until F3-4
+  authorLabels: AccountLabelKind[];
   text: string; // trimmed; may be '' when media is set
   media: PostMedia | null;
   createdAt: string; // ISO 8601
@@ -34,6 +35,7 @@ export type Post = {
 export type Reply = {
   id: string;
   postId: string;
+  authorId: string;
   authorUsername: string;
   authorLabels: AccountLabelKind[];
   text: string;
@@ -70,7 +72,6 @@ export function isTrustedMediaUri(uri: string): boolean {
 
 type Row = Record<string, unknown>;
 type Failure = { code?: string } | null;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 const num = (value: unknown) => (typeof value === 'number' ? value : 0);
 
@@ -135,13 +136,20 @@ function toMedia(row: Row, urls: Map<string, string>): PostMedia | null {
   return null;
 }
 
+// Accepts `author_labels` from the views and the embedded `account_labels` rows. Order is fixed.
+function toLabels(value: unknown): AccountLabelKind[] {
+  if (!Array.isArray(value)) return [];
+  const names = value.map((item) => (typeof item === 'string' ? item : (item as Row | null)?.label));
+  return (['coach', 'partner'] as const).filter((kind) => names.includes(kind));
+}
+
 async function toPosts(userId: string, rows: Row[]): Promise<Post[]> {
   const urls = await sign(userId, rows.flatMap((row) => [row.media_path, row.thumb_path]));
   return rows.map((row) => ({
     id: str(row.id),
     authorId: str(row.author_id),
     authorUsername: str(row.author_username),
-    authorLabels: [],
+    authorLabels: toLabels(row.author_labels),
     text: str(row.text),
     media: toMedia(row, urls),
     createdAt: str(row.created_at),
@@ -158,7 +166,7 @@ async function toStories(userId: string, rows: Row[]): Promise<Story[]> {
     id: str(row.id),
     authorId: str(row.author_id),
     authorUsername: str(row.author_username),
-    authorLabels: [],
+    authorLabels: toLabels(row.author_labels),
     text: str(row.text),
     media: toMedia(row, urls),
     createdAt: str(row.created_at),
@@ -167,19 +175,19 @@ async function toStories(userId: string, rows: Row[]): Promise<Story[]> {
 }
 
 // The embedded profile can arrive as an object or a one-item array.
-const embeddedUsername = (value: unknown) => {
-  const profile = Array.isArray(value) ? value[0] : value;
-  return str((profile as Row | null | undefined)?.username);
-};
+const embedded = (value: unknown) =>
+  (Array.isArray(value) ? value[0] : value) as Row | null | undefined;
 const toReply = (row: Row): Reply => ({
   id: str(row.id),
   postId: str(row.post_id),
-  authorUsername: embeddedUsername(row.author),
-  authorLabels: [],
+  authorId: str(row.author_id),
+  authorUsername: str(embedded(row.author)?.username),
+  authorLabels: toLabels(embedded(row.author)?.account_labels),
   text: str(row.text),
   createdAt: str(row.created_at),
 });
-const REPLY_COLUMNS = 'id, post_id, text, created_at, author:profiles!author_id(username)';
+const REPLY_COLUMNS =
+  'id, post_id, author_id, text, created_at, author:profiles!author_id(username, account_labels(label))';
 
 export async function fetchFeed(): Promise<{ posts: Post[]; error: 'network' | null }> {
   const userId = currentUserId();
@@ -329,7 +337,7 @@ function groupStories(userId: string, stories: Story[]): StoryGroup[] {
   return Array.from(byAuthor, ([authorId, items]) => ({
     authorId,
     authorUsername: items[0]?.authorUsername ?? '',
-    authorLabels: [],
+    authorLabels: items[0]?.authorLabels ?? [],
     stories: items,
     hasUnseen: items.some((story) => !story.seenByMe),
   })).sort((a, b) => rank(a) - rank(b) || latest(b) - latest(a));

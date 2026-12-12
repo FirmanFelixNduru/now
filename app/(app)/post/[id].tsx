@@ -22,6 +22,8 @@ import { createReply, fetchPost, type Reply } from '../../../src/features/commun
 import { PostCard } from '../../../src/features/community/PostCard';
 import { TEXT_MAX, validateReply } from '../../../src/features/community/validation';
 import { formatAge } from '../../../src/features/notifications/format';
+import { currentUserId } from '../../../src/features/auth/session';
+import { openSafetyMenu, OptionsButton, useBlock } from '../../../src/features/safety/menu';
 import { colors, pressedOpacity, radius, space, typography } from '../../../src/theme';
 
 // A direct deep link has no history to go back to.
@@ -65,6 +67,23 @@ function Thread({ postId }: { postId: string }) {
   const [sending, setSending] = useState(false);
   // The ref blocks a second press that arrives before the sending state has rendered.
   const pending = useRef(false);
+  const postAuthorId = result?.post?.authorId;
+  // Blocking the thread author leaves the screen; blocking a replier reloads the thread.
+  const removeAuthor = (authorId: string) => {
+    if (authorId === postAuthorId) {
+      back();
+      return;
+    }
+    setResult(
+      (current) =>
+        current && {
+          ...current,
+          replies: current.replies.filter((reply) => reply.authorId !== authorId),
+        },
+    );
+    setAttempt((n) => n + 1);
+  };
+  const block = useBlock(removeAuthor);
 
   useEffect(() => {
     let cancelled = false;
@@ -158,6 +177,7 @@ function Thread({ postId }: { postId: string }) {
           <View style={styles.post}>
             <PostCard
               post={post}
+              onBlocked={removeAuthor}
               onLikeChange={(next) => setResult((current) => current && { ...current, post: next })}
               onFollowChange={(_authorId, following) =>
                 setResult(
@@ -171,7 +191,7 @@ function Thread({ postId }: { postId: string }) {
           </View>
         }
         ListEmptyComponent={<Text style={[styles.state, styles.muted]}>Belum ada balasan.</Text>}
-        renderItem={({ item }) => <ReplyRow reply={item} />}
+        renderItem={({ item }) => <ReplyRow reply={item} block={block} />}
       />
       {problem === 'too_long' && (
         <View style={styles.warning}>
@@ -207,7 +227,13 @@ function Thread({ postId }: { postId: string }) {
   );
 }
 
-function ReplyRow({ reply }: { reply: Reply }) {
+function ReplyRow({
+  reply,
+  block,
+}: {
+  reply: Reply;
+  block: (author: string, authorId: string) => void;
+}) {
   const age = formatAge(reply.createdAt, new Date());
   return (
     <View style={styles.reply}>
@@ -222,6 +248,22 @@ function ReplyRow({ reply }: { reply: Reply }) {
         </View>
         <Text style={styles.text}>{reply.text}</Text>
       </View>
+      {reply.authorId !== currentUserId() && (
+        <OptionsButton
+          label={`Opsi balasan ${reply.authorUsername}`}
+          onPress={() =>
+            openSafetyMenu(
+              {
+                kind: 'reply',
+                id: reply.id,
+                author: reply.authorUsername,
+                authorId: reply.authorId,
+              },
+              block,
+            )
+          }
+        />
+      )}
     </View>
   );
 }

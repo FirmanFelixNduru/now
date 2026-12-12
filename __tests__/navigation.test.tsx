@@ -5,6 +5,8 @@ import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-librar
 import RootLayout from '../app/_layout';
 import Login from '../app/login';
 import AppLayout from '../app/(app)/_layout';
+import Blocked from '../app/(app)/blocked';
+import Report from '../app/(app)/report';
 import NewPost from '../app/(app)/new-post';
 import Notifications from '../app/(app)/notifications';
 import Post from '../app/(app)/post/[id]';
@@ -27,6 +29,8 @@ const routes = {
   register: Register,
   onboarding: Onboarding,
   '(app)/_layout': AppLayout,
+  '(app)/blocked': Blocked,
+  '(app)/report': Report,
   '(app)/new-post': NewPost,
   '(app)/notifications': Notifications,
   '(app)/post/[id]': Post,

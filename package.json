@@ -49,7 +49,8 @@
     "db:start": "node scripts/db-start.mjs",
     "db:stop": "supabase stop",
     "db:test": "supabase test db --network-id now_local",
-    "db:seed": "node scripts/seed-local.mjs"
+    "db:seed": "node scripts/seed-local.mjs",
+    "db:labels": "docker exec -i supabase_db_now psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/seed-labels.sql"
   },
   "private": true,
   "jest": {

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Alert } from 'react-native';
 
 import { Button } from '../../../src/components/ui/Button';
@@ -14,6 +15,11 @@ const confirmSignOut = () =>
 export default function ProfileScreen() {
   return (
     <PlaceholderScreen title="Profil" description="Bio, streak, dan utasmu akan tampil di sini.">
+      <Button
+        label="Akun yang diblokir"
+        variant="secondary"
+        onPress={() => router.push('/blocked')}
+      />
       <Button label="Keluar" variant="secondary" onPress={confirmSignOut} />
     </PlaceholderScreen>
   );

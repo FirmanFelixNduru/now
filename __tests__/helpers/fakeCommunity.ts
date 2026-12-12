@@ -5,13 +5,15 @@ import type {
   CommunityError,
   Post as BasePost,
   PostMedia,
-  Reply,
+  Reply as BaseReply,
   Story as BaseStory,
   StoryGroup as BaseStoryGroup,
 } from '../../src/features/community/data';
 import { validatePost, validateReply } from '../../src/features/community/validation';
+import { blockedIds, onBlock, onContentAuthor } from './fakeSafety';
 
 type Post = BasePost & { authorId: string; followingAuthor: boolean };
+type Reply = BaseReply & { authorId: string };
 type Story = BaseStory & { authorId: string };
 type StoryGroup = BaseStoryGroup & { authorId: string };
 const idOf = (username: string) => `user-${username}`;
@@ -43,6 +45,7 @@ function dummyState(userId: string): State {
   ): Reply => ({
     id,
     postId,
+    authorId: idOf(authorUsername),
     authorUsername,
     authorLabels,
     text,
@@ -163,6 +166,24 @@ function currentState(): State | null {
   return state;
 }
 
+// Blocking ends the follow, and unblocking does not restore it.
+onBlock((authorId) => {
+  for (const post of currentState()?.posts ?? []) {
+    if (post.authorId === authorId) post.followingAuthor = false;
+  }
+});
+
+const isVisible = (item: { authorId: string }) => !blockedIds().has(item.authorId);
+const findPost = (store: State | null, postId: string) =>
+  store?.posts.find((post) => post.id === postId && isVisible(post));
+
+onContentAuthor((kind, id) => {
+  const store = currentState();
+  const items = kind === 'post' ? store?.posts : kind === 'reply' ? store?.replies : store?.stories;
+  const item = items?.find((entry) => entry.id === id && isVisible(entry));
+  return item ? { userId: item.authorId, username: item.authorUsername } : null;
+});
+
 const copyPost = (post: Post): Post => ({
   ...post,
   authorLabels: [...post.authorLabels],
@@ -179,7 +200,7 @@ export function fetchFeed(): Promise<{
 }> {
   const store = currentState();
   if (!store) return Promise.resolve({ posts: [], error: 'network' });
-  return Promise.resolve({ posts: store.posts.map(copyPost), error: null });
+  return Promise.resolve({ posts: store.posts.filter(isVisible).map(copyPost), error: null });
 }
 
 export function fetchPost(postId: string): Promise<{
@@ -188,7 +209,7 @@ export function fetchPost(postId: string): Promise<{
   error: CommunityError | null;
 }> {
   const store = currentState();
-  const post = store?.posts.find(({ id }) => id === postId);
+  const post = findPost(store, postId);
   if (!store || !post) {
     return Promise.resolve({
       post: null,
@@ -196,7 +217,9 @@ export function fetchPost(postId: string): Promise<{
       error: store ? 'not_found' : 'network',
     });
   }
-  const replies = store.replies.filter((reply) => reply.postId === postId).map(copyReply);
+  const replies = store.replies
+    .filter((reply) => reply.postId === postId && isVisible(reply))
+    .map(copyReply);
   return Promise.resolve({ post: copyPost(post), replies, error: null });
 }
 
@@ -205,7 +228,7 @@ export function setLiked(
   liked: boolean,
 ): Promise<{ post: Post | null; error: CommunityError | null }> {
   const store = currentState();
-  const post = store?.posts.find(({ id }) => id === postId);
+  const post = findPost(store, postId);
   if (!post)
     return Promise.resolve({
       post: null,
@@ -247,7 +270,7 @@ export function createReply(
   text: string,
 ): Promise<{ reply: Reply | null; error: CommunityError | null }> {
   const store = currentState();
-  const post = store?.posts.find(({ id }) => id === postId);
+  const post = findPost(store, postId);
   if (!store || !post) {
     return Promise.resolve({
       reply: null,
@@ -258,6 +281,7 @@ export function createReply(
   const reply: Reply = {
     id: `local-${++store.created}`,
     postId,
+    authorId: store.userId,
     authorUsername: OWN_NAME,
     authorLabels: [],
     text: text.trim(),
@@ -280,7 +304,7 @@ const isActive = (story: Story) => Date.now() < Date.parse(story.createdAt) + ST
 function storyGroups(store: State): StoryGroup[] {
   const byAuthor = new Map<string, Story[]>();
   // Stored oldest first, and new stories are appended.
-  for (const story of store.stories.filter(isActive)) {
+  for (const story of store.stories.filter((item) => isActive(item) && isVisible(item))) {
     byAuthor.set(story.authorUsername, [
       ...(byAuthor.get(story.authorUsername) ?? []),
       copyStory(story),
@@ -320,7 +344,9 @@ export function fetchStories(
 export function markStorySeen(storyId: string): Promise<{ error: CommunityError | null }> {
   const store = currentState();
   if (!store) return Promise.resolve({ error: 'network' });
-  const story = store.stories.find((item) => item.id === storyId && isActive(item));
+  const story = store.stories.find(
+    (item) => item.id === storyId && isActive(item) && isVisible(item),
+  );
   if (!story) return Promise.resolve({ error: 'not_found' });
   story.seenByMe = true;
   return Promise.resolve({ error: null });
@@ -333,7 +359,9 @@ export function sendStoryReply(
 ): Promise<{ error: CommunityError | null }> {
   const store = currentState();
   if (!store) return Promise.resolve({ error: 'network' });
-  const story = store.stories.find((item) => item.id === storyId && isActive(item));
+  const story = store.stories.find(
+    (item) => item.id === storyId && isActive(item) && isVisible(item),
+  );
   if (!story) return Promise.resolve({ error: 'not_found' });
   const invalid = story.authorId === store.userId || validateReply(text) !== null;
   return Promise.resolve({ error: invalid ? 'invalid' : null });
@@ -374,6 +402,7 @@ export function setFollowingAuthor(
 ): Promise<{ error: CommunityError | null }> {
   const store = currentState();
   if (!store) return Promise.resolve({ error: 'network' });
+  if (blockedIds().has(authorId)) return Promise.resolve({ error: 'not_found' });
   for (const post of store.posts) {
     if (post.authorId === authorId) post.followingAuthor = following;
   }

@@ -32,6 +32,7 @@ import { MediaView, mediaRatio } from '../../../src/features/community/PostCard'
 import { StoryVideo } from '../../../src/features/community/StoryVideo';
 import { TEXT_MAX, validateReply } from '../../../src/features/community/validation';
 import { formatAge } from '../../../src/features/notifications/format';
+import { openSafetyMenu, OptionsButton, useBlock } from '../../../src/features/safety/menu';
 import { colors, pressedOpacity, radius, space, typography } from '../../../src/theme';
 
 // A direct deep link has no history to go back to.
@@ -117,6 +118,7 @@ function Viewer({ group }: { group: StoryGroup }) {
   const [sentId, setSentId] = useState<string | null>(null);
   // The ref blocks a second send that arrives before the sending state has rendered.
   const pending = useRef(false);
+  const block = useBlock(close);
   // The space left for photo or video, measured so that media never overflows it.
   const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
 
@@ -215,6 +217,18 @@ function Viewer({ group }: { group: StoryGroup }) {
             {age.short}
           </Text>
         </View>
+        {group.authorId !== currentUserId() && (
+          <OptionsButton
+            label={`Opsi story ${author}`}
+            color={colors.onPrimary}
+            onPress={() =>
+              openSafetyMenu(
+                { kind: 'story', id: story.id, author, authorId: group.authorId },
+                block,
+              )
+            }
+          />
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Tutup story"

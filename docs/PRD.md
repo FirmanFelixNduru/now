@@ -72,6 +72,14 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 ## Aturan produk
 - Konten hanya seputar olahraga. Konten di luar itu bisa dilaporkan dan diturunkan.
 - Lapor dan blokir wajib ada sebelum rilis ke toko aplikasi.
+- Lapor: utas, balasan, dan story, dengan satu dari enam alasan (Bukan tentang olahraga · Spam atau
+  penipuan · Pelecehan atau ujaran kebencian · Konten seksual · Kekerasan atau berbahaya · Lainnya),
+  tanpa kolom teks. Maksimal 20 laporan per hari per akun.
+- Lapor akun ditunda ke F5-1. Belum ada kabar ke pelapor atau sanksi akun.
+- Blokir: yang diblokir tidak diberi tahu; konten dan profil pemblokir hilang baginya. Follow di antara
+  keduanya terhapus dan tidak kembali saat blokir dibuka. Suka dan balasan lama tetap disimpan, dan
+  balasannya disembunyikan.
+- Instruktur di Beranda tetap data dummy; teks sertifikasinya diputuskan nanti.
 - Streak (usulan): jumlah hari berturut-turut dengan minimal satu posting olahraga atau
   satu sesi exercise.
 
@@ -82,6 +90,5 @@ halaman komunitas milik coach, ulasan instruktur, chat, live streaming, reward.
 ## Pertanyaan terbuka
 1. `Concept.md` menulis notifikasi "like, notifikasi, dan follow". Apakah "notifikasi" kedua
    maksudnya komentar/balasan?
-2. Apakah label Coach dan Partner dipisah (usulan di atas), atau cukup satu label?
-3. Apakah satu utas boleh berisi beberapa posting bersambung?
-4. Program berbayar dan coaching 1-on-1: tetap menyusul, atau masuk versi pertama?
+2. Apakah satu utas boleh berisi beberapa posting bersambung?
+3. Program berbayar dan coaching 1-on-1: tetap menyusul, atau masuk versi pertama?

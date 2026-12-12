@@ -35,5 +35,5 @@ const styles = StyleSheet.create({
   },
   title: { ...typography.display, color: colors.text },
   description: { ...typography.body, color: colors.textMuted },
-  actions: { marginTop: space.xl },
+  actions: { marginTop: space.xl, gap: space.sm },
 });
