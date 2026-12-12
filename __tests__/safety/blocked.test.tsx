@@ -80,7 +80,7 @@ it('confirms before unblocking, then removes the row', async () => {
   await press('Buka blokir bima.lift');
   expect(alert).toHaveBeenLastCalledWith(
     'Buka blokir bima.lift?',
-    'Kalian bisa saling melihat utas dan story lagi. Follow sebelumnya tidak kembali.',
+    'Kalian bisa saling melihat utas, story, dan pesan lagi. Follow sebelumnya tidak kembali.',
     expect.any(Array),
   );
   expect(unblock).not.toHaveBeenCalled();

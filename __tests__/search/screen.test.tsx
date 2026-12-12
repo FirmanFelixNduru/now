@@ -430,7 +430,7 @@ describe('blocked result', () => {
     await press('Buka blokir tono.futsal');
     expect(alert).toHaveBeenLastCalledWith(
       'Buka blokir tono.futsal?',
-      'Kalian bisa saling melihat utas dan story lagi. Follow sebelumnya tidak kembali.',
+      'Kalian bisa saling melihat utas, story, dan pesan lagi. Follow sebelumnya tidak kembali.',
       expect.any(Array),
     );
     expect(unblock).not.toHaveBeenCalled();

@@ -8,6 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../src/components/ui/Button';
 import { currentUserId } from '../../src/features/auth/session';
 import {
+  blockUser,
   fetchContentAuthor,
   REPORT_REASONS,
   reportContent,
@@ -31,10 +32,12 @@ const ERRORS: Record<SafetyError, string> = {
 };
 
 const isKind = (value: unknown): value is ReportKind =>
-  value === 'post' || value === 'reply' || value === 'story';
+  value === 'post' || value === 'reply' || value === 'story' || value === 'message';
 
 export default function ReportScreen() {
-  const { kind, id } = useLocalSearchParams<{ kind?: string; id?: string }>();
+  const { kind, id, then } = useLocalSearchParams<{ kind?: string; id?: string; then?: string }>();
+  // Only messages; the block still needs a press on the button that says so.
+  const thenBlock = kind === 'message' && then === 'block';
   // Loaded after the report is sent; null hides the block button.
   const [author, setAuthor] = useState<ContentAuthor | null>(null);
   const [reason, setReason] = useState<ReportReason | null>(null);
@@ -43,7 +46,7 @@ export default function ReportScreen() {
   const [error, setError] = useState<SafetyError | null>(null);
   // The ref blocks a second press that arrives before the sending state has rendered.
   const pending = useRef(false);
-  const block = useBlock(() => router.dismissTo('/community'));
+  const block = useBlock(() => router.dismissTo(kind === 'message' ? '/messages' : '/community'));
 
   if (!isKind(kind) || typeof id !== 'string' || !UUID.test(id)) {
     return (
@@ -62,14 +65,29 @@ export default function ReportScreen() {
     setSending(true);
     setError(null);
     const result = await reportContent(kind, id, reason).catch(() => null);
-    pending.current = false;
-    setSending(false);
     if (!result || result.error) {
+      pending.current = false;
+      setSending(false);
       setError(result?.error ?? 'network');
       return;
     }
+    // The author is read before blocking, because a block hides the message.
+    const lookup = () => fetchContentAuthor(kind, id).catch(() => null);
+    if (thenBlock) {
+      const found = await lookup();
+      if (found && found.userId !== currentUserId()) {
+        const blocked = await blockUser(found.userId).catch(() => null);
+        if (blocked && !blocked.error) {
+          router.dismissTo('/messages');
+          return;
+        }
+      }
+      setAuthor(found);
+    }
+    pending.current = false;
+    setSending(false);
     setSent(true);
-    setAuthor(await fetchContentAuthor(kind, id).catch(() => null));
+    if (!thenBlock) setAuthor(await lookup());
   };
 
   return (
@@ -83,6 +101,11 @@ export default function ReportScreen() {
             <Text accessibilityLiveRegion="polite" style={styles.text}>
               Laporan terkirim. Terima kasih, admin akan meninjaunya.
             </Text>
+            {thenBlock && (
+              <Text accessibilityLiveRegion="polite" style={styles.text}>
+                Akun belum bisa diblokir.
+              </Text>
+            )}
             {author && author.userId !== currentUserId() ? (
               <Button
                 label={`Blokir ${author.username}`}
@@ -124,7 +147,7 @@ export default function ReportScreen() {
               </Text>
             )}
             <Button
-              label="Kirim laporan"
+              label={thenBlock ? 'Kirim laporan dan blokir' : 'Kirim laporan'}
               disabled={!reason}
               loading={sending}
               onPress={() => void send()}

@@ -57,6 +57,22 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
   sebelum unggah.
 - Belum ada hapus utas, balasan, atau story sendiri; moderasi lewat Studio.
 - Balasan story baru terbaca oleh pembuatnya setelah notifikasi tersedia (F6-1).
+- Pesan pribadi (DM, F3-5): antara dua akun, berisi teks, foto, dan video. Ikon pesan di kanan atas
+  Community dengan jumlah belum dibaca, seperti lonceng di Beranda. Balasan story tetap terpisah.
+  - Semua akun boleh mengirim pesan ke akun lain, kecuali bila ada blokir di arah mana pun. Percakapan baru dimulai
+    dari tombol "Kirim pesan" di profil akun lain.
+  - Penerima bisa melaporkan pesan dengan enam alasan yang sama. Admin hanya membuka pesan yang dilaporkan.
+  - Penerima tetap bisa melaporkan pesan yang pernah diterimanya walau ada blokir di arah mana pun; isi pesan tetap
+    tidak ditampilkan lagi. Konfirmasi blokir di percakapan punya pilihan "Laporkan dan blokir".
+  - Bila pengirim memblokir lebih dulu, kotak masuk penerima menampilkan satu baris "Percakapan tidak tersedia",
+    tanpa nama dan isi, dengan tombol "Laporkan pesan terakhir".
+  - Tidak ada tanda "dibaca" untuk pengirim. Angka di ikon Pesan = jumlah pesan belum dibaca (99+).
+  - Belum ada hapus atau tarik pesan. Hapus akun menghapus pesannya di kedua sisi.
+  - Teks maksimal 500 karakter, satu foto atau satu video per pesan, 30 pesan per menit dan 500 per 24 jam per akun.
+  - Pesan tidak terenkripsi ujung-ke-ujung (admin secara teknis bisa membacanya); dicatat di kebijakan privasi
+    sebelum rilis.
+  - Pesan baru muncul lewat pengecekan berkala (5 detik) di percakapan yang terbuka. Berkas yang gagal terkirim
+    dibersihkan di F8-1.
 
 ### 5. Search
 - Hanya mencari nama dan membuka profil, mirip Threads.
@@ -89,7 +105,8 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 
 ## Nanti (di luar versi pertama)
 Program terstruktur gratis/berbayar (pre-marathon, pre-competition), coaching 1-on-1 berbayar,
-halaman komunitas milik coach, ulasan instruktur, chat, live streaming, reward.
+halaman komunitas milik coach, ulasan instruktur, chat selain pesan pribadi dua akun (mis. grup), live
+streaming, reward.
 
 ## Pertanyaan terbuka
 1. `Concept.md` menulis notifikasi "like, notifikasi, dan follow". Apakah "notifikasi" kedua

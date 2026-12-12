@@ -22,7 +22,9 @@
   - Keterbatasan: feed hanya memuat 50 utas terbaru tanpa paginasi; utas yang lebih lama tidak bisa dilihat.
   - Catatan uji: skrip cek API meninggalkan utas akun `qa.*` di database lokal sehingga utas demo dan lama tidak terlihat. Cek API berikutnya harus membersihkan data buatannya sendiri di akhir (hanya akun yang ia buat) atau memakai database terpisah.
 
-- [ ] F3-5 Pesan pribadi (DM) antara dua akun: teks, foto, video (dikerjakan sebelum F5)
+- [x] F3-5 Pesan pribadi (DM) antara dua akun: teks, foto, video (dikerjakan sebelum F5)
+  - Temuan audit F3-5 (penerima tidak bisa melapor setelah blokir) sudah diperbaiki sesuai keputusan owner.
+  - Celah kecil, belum diperbaiki: bila pengirim memblokir saat layar "Kirim laporan dan blokir" terbuka, laporan terkirim tetapi tampil "Akun belum bisa diblokir." tanpa tombol.
 
 ## F4 — Search
 - [x] F4-1 Pilihan profil dan cari nama

@@ -111,7 +111,7 @@ describe('feed', () => {
 
     expect(alert).toHaveBeenLastCalledWith(
       'Blokir raka.run?',
-      'Kalian tidak akan saling melihat utas, balasan, dan story, dan berhenti saling mengikuti. raka.run tidak diberi tahu.',
+      'Kalian tidak akan saling melihat utas, balasan, story, dan pesan, dan berhenti saling mengikuti. raka.run tidak diberi tahu.',
       expect.any(Array),
     );
     expect(lastButtons()).toMatchObject([

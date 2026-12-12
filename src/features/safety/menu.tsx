@@ -11,6 +11,7 @@ export const KIND_NOUN: Record<ReportKind, string> = {
   post: 'utas',
   reply: 'balasan',
   story: 'story',
+  message: 'pesan',
 };
 
 // Asks first, then blocks; presses while a block is pending are ignored.
@@ -26,14 +27,16 @@ export function useBlock(onBlocked: (authorId: string) => void) {
     else Alert.alert('Blokir', 'Belum bisa diblokir. Coba lagi.');
   };
 
-  return (author: string, authorId: string) => {
+  // `onReport` adds a third choice; Android alerts allow no more than three buttons.
+  return (author: string, authorId: string, onReport?: () => void) => {
     if (pending.current) return;
     Alert.alert(
       `Blokir ${author}?`,
-      `Kalian tidak akan saling melihat utas, balasan, dan story, dan berhenti saling mengikuti. ${author} tidak diberi tahu.`,
+      `Kalian tidak akan saling melihat utas, balasan, story, dan pesan, dan berhenti saling mengikuti. ${author} tidak diberi tahu.`,
       [
         { text: 'Batal', style: 'cancel' },
         { text: 'Blokir', style: 'destructive', onPress: () => void run(authorId) },
+        ...(onReport ? [{ text: 'Laporkan dan blokir', onPress: onReport }] : []),
       ],
     );
   };
@@ -42,7 +45,7 @@ export function useBlock(onBlocked: (authorId: string) => void) {
 export function confirmUnblock(username: string, onConfirm: () => void) {
   Alert.alert(
     `Buka blokir ${username}?`,
-    'Kalian bisa saling melihat utas dan story lagi. Follow sebelumnya tidak kembali.',
+    'Kalian bisa saling melihat utas, story, dan pesan lagi. Follow sebelumnya tidak kembali.',
     [
       { text: 'Batal', style: 'cancel' },
       { text: 'Buka blokir', onPress: onConfirm },

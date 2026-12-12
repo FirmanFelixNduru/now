@@ -19,7 +19,8 @@ export const storage = {
   remove: jest.fn(),
 };
 
-export const signedUrl = (path: string) => `${BASE}/storage/v1/object/sign/media/${path}?token=t`;
+export const signedUrl = (path: string, bucket = 'media') =>
+  `${BASE}/storage/v1/object/sign/${bucket}/${path}?token=t`;
 
 export function reset() {
   calls.length = 0;
@@ -32,7 +33,10 @@ export function reset() {
   });
   storage.createSignedUrls.mockReset().mockImplementation(async (paths: string[]) => {
     events.push('sign');
-    return { data: paths.map((path) => ({ path, signedUrl: signedUrl(path), error: null })), error: null };
+    // The client signs right after storage.from(bucket), so the last bucket is the right one.
+    const bucket = buckets.at(-1);
+    const data = paths.map((path) => ({ path, signedUrl: signedUrl(path, bucket), error: null }));
+    return { data, error: null };
   });
   storage.remove.mockReset().mockImplementation(async () => {
     events.push('remove');
@@ -55,7 +59,7 @@ function builder(table: string) {
       return Promise.resolve({ data: null, error: null, status: 200, ...next }).then(ok, no);
     },
   };
-  for (const name of ['select', 'insert', 'delete', 'eq', 'order', 'limit', 'maybeSingle', 'single']) {
+  for (const name of ['select', 'insert', 'delete', 'eq', 'in', 'gte', 'lte', 'order', 'limit', 'maybeSingle', 'single']) {
     chain[name] = (...args: unknown[]) => {
       ops.push([name, ...args]);
       return chain;

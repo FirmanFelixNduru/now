@@ -66,7 +66,8 @@ export function isTrustedMediaUri(uri: string): boolean {
   const base = process.env.EXPO_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '');
   return (
     uri.startsWith('file://') ||
-    (!!base && uri.startsWith(`${base}/storage/v1/object/sign/media/`))
+    (!!base &&
+      ['media', 'dm'].some((bucket) => uri.startsWith(`${base}/storage/v1/object/sign/${bucket}/`)))
   );
 }
 
@@ -96,29 +97,35 @@ function scope(userId: string) {
 }
 
 // One createSignedUrls call per result; a failed item simply has no URL.
-async function sign(userId: string, paths: unknown[]): Promise<Map<string, string>> {
+export async function signMedia(
+  bucket: 'media' | 'dm',
+  paths: unknown[],
+  userId = currentUserId(),
+): Promise<Map<string, string>> {
   const urls = new Map<string, string>();
+  if (userId === null) return urls;
+  scope(userId);
   const missing: string[] = [];
   const now = Date.now();
   for (const path of new Set(paths)) {
     if (typeof path !== 'string' || path === '') continue;
-    const hit = urlCache.get(path);
+    const hit = urlCache.get(`${bucket}:${path}`);
     if (hit && hit.expiresAt - now >= URL_REFRESH_MS) urls.set(path, hit.url);
     else missing.push(path);
   }
   if (missing.length === 0) return urls;
-  const { data } = await supabase.storage.from('media').createSignedUrls(missing, URL_TTL_S);
+  const { data } = await supabase.storage.from(bucket).createSignedUrls(missing, URL_TTL_S);
   for (const item of data ?? []) {
     if (item.error || !item.path || !item.signedUrl) continue;
     urls.set(item.path, item.signedUrl);
     if (scopeUser === userId) {
-      urlCache.set(item.path, { url: item.signedUrl, expiresAt: now + URL_TTL_S * 1000 });
+      urlCache.set(`${bucket}:${item.path}`, { url: item.signedUrl, expiresAt: now + URL_TTL_S * 1000 });
     }
   }
   return urls;
 }
 
-function toMedia(row: Row, urls: Map<string, string>): PostMedia | null {
+export function toMedia(row: Row, urls: Map<string, string>): PostMedia | null {
   const uri = urls.get(str(row.media_path)) ?? null;
   if (row.media_kind === 'photo') {
     return { kind: 'photo', uri, width: num(row.media_width), height: num(row.media_height) };
@@ -144,7 +151,11 @@ export function toLabels(value: unknown): AccountLabelKind[] {
 }
 
 async function toPosts(userId: string, rows: Row[]): Promise<Post[]> {
-  const urls = await sign(userId, rows.flatMap((row) => [row.media_path, row.thumb_path]));
+  const urls = await signMedia(
+    'media',
+    rows.flatMap((row) => [row.media_path, row.thumb_path]),
+    userId,
+  );
   return rows.map((row) => ({
     id: str(row.id),
     authorId: str(row.author_id),
@@ -161,7 +172,11 @@ async function toPosts(userId: string, rows: Row[]): Promise<Post[]> {
 }
 
 async function toStories(userId: string, rows: Row[]): Promise<Story[]> {
-  const urls = await sign(userId, rows.flatMap((row) => [row.media_path, row.thumb_path]));
+  const urls = await signMedia(
+    'media',
+    rows.flatMap((row) => [row.media_path, row.thumb_path]),
+    userId,
+  );
   return rows.map((row) => ({
     id: str(row.id),
     authorId: str(row.author_id),

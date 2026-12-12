@@ -182,7 +182,8 @@ select is(
   (select array_agg(p.proname::text order by p.proname::text collate "C") from pg_proc p
     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prosecdef
       and has_function_privilege('authenticated', p.oid, 'execute')),
-  array['blocked_between', 'has_blocked', 'is_username_available', 'media_referenced', 'save_onboarding'],
+  array['blocked_between', 'has_blocked', 'hidden_reportable', 'is_username_available', 'media_referenced', 'received_reportable',
+    'save_onboarding'],
   '3: definer functions executable by authenticated are exactly the expected list');
 select ok(p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'],
   '3: ' || p.proname || ' is definer, stable, with empty search_path')

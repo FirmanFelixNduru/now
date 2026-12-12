@@ -2,7 +2,7 @@
 // Fake ids ('user-<username>', 'p1') are not UUIDs, so the UUID checks of the real layer are not copied.
 import { currentUserId } from '../../src/features/auth/session';
 
-export type ReportKind = 'post' | 'reply' | 'story';
+export type ReportKind = 'post' | 'reply' | 'story' | 'message';
 export type ReportReason =
   | 'not_sport'
   | 'spam'
@@ -99,7 +99,7 @@ export function reportContent(
   const store = currentState();
   if (!store) return Promise.resolve({ error: 'network' });
   if (
-    !['post', 'reply', 'story'].includes(kind) ||
+    !['post', 'reply', 'story', 'message'].includes(kind) ||
     !REPORT_REASONS.some((item) => item.reason === reason)
   ) {
     return Promise.resolve({ error: 'invalid' });

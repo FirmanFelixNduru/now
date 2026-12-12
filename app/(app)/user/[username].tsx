@@ -133,6 +133,12 @@ function Profile({ username }: { username: string }) {
         <View style={styles.follow}>
           <FollowButton profile={profile} onChange={(_id, following) => patch({ following })} />
         </View>
+        <Button
+          label="Kirim pesan"
+          accessibilityLabel={`Kirim pesan ke ${profile.username}`}
+          variant="secondary"
+          onPress={() => router.push(`/messages/${profile.username}`)}
+        />
         <OptionsButton
           label={`Opsi profil ${profile.username}`}
           onPress={() =>

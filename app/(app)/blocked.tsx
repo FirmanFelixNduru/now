@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Button } from '../../src/components/ui/Button';
+import { fetchReceivedReportable } from '../../src/features/messages/data';
 import { fetchBlockedUsers, unblockUser } from '../../src/features/safety/data';
 import { confirmUnblock } from '../../src/features/safety/menu';
 import { colors, pressedOpacity, space, typography } from '../../src/theme';
@@ -46,6 +47,8 @@ function BlockedList() {
   // null while loading.
   const [result, setResult] = useState<Awaited<ReturnType<typeof fetchBlockedUsers>> | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Blocked account id to the last message received from it; empty when it could not be read.
+  const [reportable, setReportable] = useState<ReadonlyMap<string, string>>(new Map());
   // The ref blocks a second press that arrives before the busy state has rendered.
   const pending = useRef(false);
 
@@ -55,6 +58,15 @@ function BlockedList() {
       if (!cancelled) setResult(next);
     };
     void fetchBlockedUsers().then(apply, () => apply({ users: [], error: 'network' }));
+    // A failure only hides the report buttons, so the list does not wait for it.
+    void fetchReceivedReportable().then(
+      ({ messages }) => {
+        if (!cancelled) {
+          setReportable(new Map(messages.map((item) => [item.peerId, item.messageId])));
+        }
+      },
+      () => {},
+    );
     return () => {
       cancelled = true;
     };
@@ -113,20 +125,34 @@ function BlockedList() {
       ListEmptyComponent={
         <Text style={[styles.state, styles.muted]}>Belum ada akun yang kamu blokir.</Text>
       }
-      renderItem={({ item }) => (
-        <View style={styles.row}>
-          <Avatar name={item.username} size={44} />
-          <Text style={styles.username}>{item.username}</Text>
-          <Button
-            label="Buka blokir"
-            accessibilityLabel={`Buka blokir ${item.username}`}
-            size="sm"
-            variant="outline"
-            loading={busyId === item.userId}
-            onPress={() => confirmUnblock(item.username, () => void unblock(item.userId))}
-          />
-        </View>
-      )}
+      renderItem={({ item }) => {
+        const messageId = reportable.get(item.userId);
+        return (
+          <View style={styles.entry}>
+            <View style={styles.row}>
+              <Avatar name={item.username} size={44} />
+              <Text style={styles.username}>{item.username}</Text>
+              <Button
+                label="Buka blokir"
+                accessibilityLabel={`Buka blokir ${item.username}`}
+                size="sm"
+                variant="outline"
+                loading={busyId === item.userId}
+                onPress={() => confirmUnblock(item.username, () => void unblock(item.userId))}
+              />
+            </View>
+            {messageId && (
+              <Button
+                label="Laporkan pesan terakhir"
+                accessibilityLabel={`Laporkan pesan terakhir dari ${item.username}`}
+                size="sm"
+                variant="outline"
+                onPress={() => router.push(`/report?kind=message&id=${messageId}`)}
+              />
+            )}
+          </View>
+        );
+      }}
     />
   );
 }
@@ -145,12 +171,7 @@ const styles = StyleSheet.create({
   state: { padding: space.xl, gap: space.md },
   text: { ...typography.body, color: colors.text },
   muted: { ...typography.body, color: colors.textMuted },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    paddingHorizontal: space.xl,
-    paddingVertical: space.sm,
-  },
+  entry: { gap: space.sm, paddingHorizontal: space.xl, paddingVertical: space.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   username: { ...typography.label, fontWeight: '700', color: colors.text, flex: 1 },
 });

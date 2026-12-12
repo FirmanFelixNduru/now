@@ -6,9 +6,11 @@ import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-nativ
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../../src/components/ui/Button';
+import { IconBadgeButton } from '../../../src/components/ui/IconBadgeButton';
 import { fetchFeed, type Post } from '../../../src/features/community/data';
 import { PostCard } from '../../../src/features/community/PostCard';
 import { StoryStrip } from '../../../src/features/community/StoryStrip';
+import { fetchUnreadCount } from '../../../src/features/messages/data';
 import { colors, space, typography } from '../../../src/theme';
 
 export default function CommunityScreen() {
@@ -32,6 +34,23 @@ export default function CommunityScreen() {
       // `attempt` is only a retry trigger.
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [attempt]),
+  );
+
+  // A failed count keeps the old number.
+  const [unread, setUnread] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      void fetchUnreadCount().then(
+        ({ count, error }) => {
+          if (!cancelled && !error) setUnread(count);
+        },
+        () => {},
+      );
+      return () => {
+        cancelled = true;
+      };
+    }, []),
   );
 
   const replacePost = (post: Post) =>
@@ -113,9 +132,17 @@ export default function CommunityScreen() {
         ItemSeparatorComponent={Separator}
         ListHeaderComponent={
           <>
-            <Text accessibilityRole="header" style={styles.title}>
-              Ruang
-            </Text>
+            <View style={styles.titleRow}>
+              <Text accessibilityRole="header" style={styles.title}>
+                Ruang
+              </Text>
+              <IconBadgeButton
+                icon="chatbubble-outline"
+                label="Pesan"
+                count={unread}
+                onPress={() => router.push('/messages')}
+              />
+            </View>
             <StoryStrip key={attempt} />
             <Text accessibilityRole="header" style={styles.section}>
               Utas terbaru
@@ -146,12 +173,16 @@ function Separator() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   list: { paddingBottom: space.xl },
-  title: {
-    ...typography.display,
-    color: colors.text,
-    padding: space.xl,
-    paddingTop: space.xxl,
+  // At least as tall as the button, so it never overlaps the story strip.
+  titleRow: {
+    minHeight: 48,
+    justifyContent: 'center',
+    marginHorizontal: space.xl,
+    marginTop: space.xxl,
+    marginBottom: space.xl,
   },
+  // Keeps clear of the button.
+  title: { ...typography.display, color: colors.text, paddingRight: space.huge + space.sm },
   section: {
     ...typography.heading,
     color: colors.text,

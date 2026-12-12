@@ -66,21 +66,29 @@ export function scrubVideoMetadata(bytes: Uint8Array): Uint8Array | null {
   return foundMoov ? out : null;
 }
 
-const status = (error: unknown) => {
-  const { status: code, statusCode } = (error ?? {}) as { status?: unknown; statusCode?: unknown };
-  return Number(code ?? statusCode);
+// Storage can answer HTTP 400 with the real code only in the body's `statusCode`, so both are read.
+const statuses = (error: unknown) => {
+  const { status, statusCode } = (error ?? {}) as { status?: unknown; statusCode?: unknown };
+  return [Number(status), Number(statusCode)];
 };
 const rejected = (error: unknown): CommunityError =>
-  [413, 415].includes(status(error)) ? 'invalid' : 'network';
+  statuses(error).some((code) => code === 413 || code === 415) ? 'invalid' : 'network';
 
 type Result = { stored: StoredMedia | null; error: CommunityError | null };
 
-export async function uploadMedia(media: PostMedia): Promise<Result> {
+// `target` names the files itself, so a resend finds what the earlier attempt already stored.
+export async function uploadMedia(
+  media: PostMedia,
+  target?: { bucket: 'dm'; base: string },
+): Promise<Result> {
   const userId = currentUserId();
   if (userId === null) return { stored: null, error: 'network' };
   if (media.uri === null) return { stored: null, error: 'invalid' };
-  const base = `${userId}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
-  const bucket = supabase.storage.from('media');
+  const base =
+    target?.base ?? `${userId}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  const bucket = supabase.storage.from(target?.bucket ?? 'media');
+  // "Already exists" only counts as done for a named target; random names never collide.
+  const failed = (error: unknown) => !!error && !(target && statuses(error).includes(409));
 
   try {
     if (media.kind === 'photo') {
@@ -91,7 +99,7 @@ export async function uploadMedia(media: PostMedia): Promise<Result> {
         contentType: 'image/jpeg',
         upsert: false,
       });
-      if (error) return { stored: null, error: rejected(error) };
+      if (failed(error)) return { stored: null, error: rejected(error) };
       const { width, height } = photo;
       return {
         stored: { kind: 'photo', path, thumbPath: null, width, height, durationMs: null },
@@ -110,7 +118,7 @@ export async function uploadMedia(media: PostMedia): Promise<Result> {
       contentType: mov ? 'video/quicktime' : 'video/mp4',
       upsert: false,
     });
-    if (error) return { stored: null, error: rejected(error) };
+    if (failed(error)) return { stored: null, error: rejected(error) };
 
     // The preview is optional: any failure leaves the tile grey.
     let thumbPath: string | null = null;
@@ -122,7 +130,7 @@ export async function uploadMedia(media: PostMedia): Promise<Result> {
           contentType: 'image/jpeg',
           upsert: false,
         });
-        if (!previewError) thumbPath = candidate;
+        if (!failed(previewError)) thumbPath = candidate;
       } catch {
         // Keep thumbPath null.
       }

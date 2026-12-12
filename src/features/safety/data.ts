@@ -4,7 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { UUID } from '../../lib/uuid';
 import { currentUserId } from '../auth/session';
 
-export type ReportKind = 'post' | 'reply' | 'story';
+export type ReportKind = 'post' | 'reply' | 'story' | 'message';
 export type ReportReason =
   | 'not_sport'
   | 'spam'
@@ -38,7 +38,7 @@ export async function reportContent(
 ): Promise<{ error: SafetyError | null }> {
   if (currentUserId() === null) return { error: 'network' };
   if (
-    !['post', 'reply', 'story'].includes(kind) ||
+    !['post', 'reply', 'story', 'message'].includes(kind) ||
     !REPORT_REASONS.some((item) => item.reason === reason)
   ) {
     return { error: 'invalid' };
@@ -103,12 +103,16 @@ export async function fetchContentAuthor(
   id: string,
 ): Promise<ContentAuthor | null> {
   if (currentUserId() === null || !UUID.test(id)) return null;
+  // Replies and messages carry no username column, so the profile is embedded.
+  const embedded = kind === 'reply' || kind === 'message';
   const query =
     kind === 'reply'
       ? supabase.from('replies').select('author_id, author:profiles!author_id(username)')
-      : supabase
-          .from(kind === 'post' ? 'post_list' : 'story_list')
-          .select('author_id, author_username');
+      : kind === 'message'
+        ? supabase.from('messages').select('author_id:sender_id, author:profiles!sender_id(username)')
+        : supabase
+            .from(kind === 'post' ? 'post_list' : 'story_list')
+            .select('author_id, author_username');
   const { data, error } = await query.eq('id', id).maybeSingle();
   if (error || !data) return null;
   const row = data as Record<string, unknown>;
@@ -116,7 +120,7 @@ export async function fetchContentAuthor(
     | { username?: unknown }
     | null
     | undefined;
-  const username = kind === 'reply' ? profile?.username : row.author_username;
+  const username = embedded ? profile?.username : row.author_username;
   return typeof row.author_id === 'string' && typeof username === 'string' && username !== ''
     ? { userId: row.author_id, username }
     : null;

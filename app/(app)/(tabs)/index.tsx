@@ -2,26 +2,35 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../../src/components/ui/Button';
 import { Card } from '../../../src/components/ui/Card';
+import { IconBadgeButton } from '../../../src/components/ui/IconBadgeButton';
 import { fetchInstructors, fetchMyFirstName, type Instructor } from '../../../src/features/home/data';
 import { dayPart } from '../../../src/features/home/greeting';
 import { useUnreadCount } from '../../../src/features/notifications/data';
-import { cardGradients, colors, pressedOpacity, radius, space, typography } from '../../../src/theme';
+import { cardGradients, colors, radius, space, typography } from '../../../src/theme';
 
 // The 44pt greeting and 52pt name are already large; above this, words break mid-way.
 const POSTER_MAX_SCALE = 1.5;
 
 export default function BerandaScreen() {
+  const unread = useUnreadCount();
+
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <View>
           <Greeting />
-          <NotificationBell />
+          {/* Beside the short "Good" line. */}
+          <IconBadgeButton
+            icon="notifications-outline"
+            label="Notifikasi"
+            count={unread}
+            onPress={() => router.push('/notifications')}
+          />
         </View>
         <Instructors />
       </ScrollView>
@@ -62,35 +71,6 @@ function Greeting() {
         </Text>
       )}
     </View>
-  );
-}
-
-// Sits at the top right, beside the short "Good" line. The unread mark is a number, not just a colour.
-function NotificationBell() {
-  const count = useUnreadCount();
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={count > 0 ? `Notifikasi, ${count} belum dibaca` : 'Notifikasi'}
-      onPress={() => router.push('/notifications')}
-      style={({ pressed }) => [styles.bell, pressed && styles.pressed]}
-    >
-      <Ionicons
-        name="notifications-outline"
-        size={22}
-        color={colors.text}
-        accessible={false}
-        importantForAccessibility="no"
-      />
-      {count > 0 && (
-        <View style={styles.badge}>
-          <Text maxFontSizeMultiplier={POSTER_MAX_SCALE} style={styles.badgeText}>
-            {count > 99 ? '99+' : count}
-          </Text>
-        </View>
-      )}
-    </Pressable>
   );
 }
 
@@ -212,36 +192,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.xxl },
   greeting: { ...typography.greeting, color: colors.text },
-  bell: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    // min, not fixed: nothing in the layout grows it, and text is never clipped.
-    minWidth: 48,
-    minHeight: 48,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badge: {
-    position: 'absolute',
-    // Inside the top right corner of the circle, as in Figma.
-    top: 0,
-    right: 0,
-    minWidth: 20,
-    minHeight: 20,
-    paddingHorizontal: space.xs,
-    borderRadius: radius.full,
-    borderWidth: 2,
-    borderColor: colors.background,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeText: { ...typography.small, fontWeight: '700', color: colors.onPrimary },
-  pressed: { opacity: pressedOpacity },
   below: { marginTop: space.huge },
   loading: { minHeight: 360, borderRadius: radius.lg, justifyContent: 'center' },
   error: { gap: space.md },

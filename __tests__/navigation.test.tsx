@@ -6,6 +6,8 @@ import RootLayout from '../app/_layout';
 import Login from '../app/login';
 import AppLayout from '../app/(app)/_layout';
 import Blocked from '../app/(app)/blocked';
+import Conversation from '../app/(app)/messages/[username]';
+import Inbox from '../app/(app)/messages/index';
 import Report from '../app/(app)/report';
 import NewPost from '../app/(app)/new-post';
 import Notifications from '../app/(app)/notifications';
@@ -23,6 +25,7 @@ import Search from '../app/(app)/(tabs)/search';
 import { signIn, signOut } from '../src/features/auth/session';
 
 jest.mock('../src/features/community/data', () => jest.requireActual('./helpers/fakeCommunity'));
+jest.mock('../src/features/messages/data', () => jest.requireActual('./helpers/fakeMessages'));
 jest.mock('../src/features/search/data', () => jest.requireActual('./helpers/fakeSearch'));
 
 const routes = {
@@ -32,6 +35,8 @@ const routes = {
   onboarding: Onboarding,
   '(app)/_layout': AppLayout,
   '(app)/blocked': Blocked,
+  '(app)/messages/index': Inbox,
+  '(app)/messages/[username]': Conversation,
   '(app)/report': Report,
   '(app)/new-post': NewPost,
   '(app)/notifications': Notifications,
@@ -427,6 +432,87 @@ describe('profiles', () => {
 
     expect(screen).toHavePathname('/login');
     expect(screen.queryByText('Raka Pratama')).toBeNull();
+  });
+});
+
+// F3-5 acceptance criteria 17 to 20: the routes around private messages.
+describe('messages', () => {
+  const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));
+  const row = () => screen.getByRole('button', { name: /^raka\.run, / });
+
+  // The store keeps messages per account, so each test uses its own.
+  beforeEach(async () => {
+    await act(async () => signOut());
+    await act(async () => {
+      const email = `${expect.getState().currentTestName?.replace(/\W/g, '')}@now.test`;
+      const done = signIn({ email, password: 'rahasia123' });
+      await jest.advanceTimersByTimeAsync(800);
+      await done;
+    });
+  });
+
+  it('opens inbox and conversation without a tab bar, and clears the count on return', async () => {
+    await start();
+    await fireEvent.press(tab('Community'));
+
+    await press('Pesan, 1 belum dibaca');
+    expect(screen).toHavePathname('/messages');
+    expect(screen.getByRole('header', { name: 'Pesan' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: tabName('Community') })).toBeNull();
+
+    await fireEvent.press(row());
+    expect(screen).toHavePathname('/messages/raka.run');
+    expect(screen.getByText('Oke, bawa air ya.')).toBeTruthy();
+
+    await press('Kembali');
+    expect(screen).toHavePathname('/messages');
+    expect(screen.queryByRole('button', { name: /pesan belum dibaca/ })).toBeNull();
+
+    await press('Kembali');
+    expect(screen).toHavePathname('/community');
+    expect(screen.getByRole('button', { name: 'Pesan' })).toBeTruthy();
+  });
+
+  it('opens the conversation from a profile and returns to the profile', async () => {
+    await start('/user/raka.run');
+
+    await press('Kirim pesan ke raka.run');
+    expect(screen).toHavePathname('/messages/raka.run');
+
+    await press('Kembali');
+    expect(screen).toHavePathname('/user/raka.run');
+  });
+
+  it('opens a profile from the conversation header', async () => {
+    await start('/messages/raka.run');
+
+    await press(/^Profil raka\.run/);
+
+    expect(screen).toHavePathname('/user/raka.run');
+  });
+
+  it('goes back to Community and to the inbox after direct links without history', async () => {
+    await start('/messages/raka.run');
+    await press('Kembali');
+    expect(screen).toHavePathname('/messages');
+    await press('Kembali');
+    expect(screen).toHavePathname('/community');
+  });
+
+  it('replaces a conversation with yourself by the inbox', async () => {
+    await start('/messages/dina.run');
+
+    expect(screen).toHavePathname('/messages');
+  });
+
+  it.each(['/messages', '/messages/raka.run'])('sends a signed-out visitor of %s to Login', async (url) => {
+    await act(async () => signOut());
+
+    await start(url);
+
+    expect(screen).toHavePathname('/login');
+    expect(screen.queryByText('raka.run')).toBeNull();
+    expect(screen.queryByText('Oke, bawa air ya.')).toBeNull();
   });
 });
 

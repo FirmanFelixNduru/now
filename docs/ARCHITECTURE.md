@@ -27,6 +27,9 @@ ke Supabase.
   `private.has_blocked` (satu arah)
 - Search dan profil orang lain: view `profile_card` serta fungsi `search_profiles` dan `profile_picks`, semuanya
   berjalan dengan hak pemanggil sehingga RLS blokir berlaku
+- Pesan pribadi: `messages` (pengirim dan waktu diisi server, tidak bisa diubah, kunci klien unik per pengirim agar
+  kirim ulang tidak ganda), `dm_reads` (penanda baca pribadi), view `dm_threads`, fungsi `mark_dm_read` dan
+  `dm_unread_count`. Pesan baru dicek berkala (5 detik) di percakapan yang terbuka, bukan Realtime
 - `notifications`, `notification_settings`, `push_tokens`
 - `health_daily` (steps, kalori terbakar, menit exercise)
 
@@ -58,6 +61,12 @@ ke Supabase.
 - Media utas dan story di bucket privat `media`, path `<uid>/...`, dibaca lewat signed URL 1 jam; foto JPEG
   maksimal 1440 px, video MP4/MOV maksimal 50 MiB. Lokasi (EXIF/GPS, kotak metadata video) dibuang di HP
   sebelum unggah; batas: telemetri GPS di dalam data video (kamera aksi, drone) belum terdeteksi.
+- Media pesan pribadi di bucket privat `dm` dengan batas yang sama, hanya terbaca dua peserta, tidak bisa ditimpa.
+  Pesan tidak terenkripsi ujung-ke-ujung; admin hanya membuka pesan yang dilaporkan (`private.report_queue`, jenis
+  `message`).
+- Penerima tetap bisa melaporkan pesan walau ada blokir (RPC `received_reportable` dan `hidden_reportable` hanya
+  mengembalikan id). Risiko yang diterima: klien yang menyimpan id pesan lama bisa mencocokkannya dan tahu akun mana
+  yang memblokirnya.
 
 ## Nanti: pembayaran
 Berlaku saat program berbayar dan coaching dikerjakan.

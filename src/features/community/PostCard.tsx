@@ -34,10 +34,13 @@ export function MediaView({
   media,
   author,
   box,
+  onLongPress,
 }: {
   media: PostMedia;
   author: string;
   box?: { width: number; height: number };
+  // The play button takes the touch, so a long press on a video has to be handed to it.
+  onLongPress?: () => void;
 }) {
   if (media.kind === 'video') {
     const total = media.durationMs === null ? null : Math.round(media.durationMs / 1000);
@@ -71,6 +74,7 @@ export function MediaView({
         thumbnailUri={media.thumbnailUri}
         ratio={mediaRatio(media)}
         description={`video dari ${author}${duration}`}
+        onLongPress={onLongPress}
       >
         {tile}
       </PlayableVideo>
@@ -109,12 +113,14 @@ function PlayableVideo({
   thumbnailUri,
   ratio,
   description,
+  onLongPress,
   children,
 }: {
   uri: string;
   thumbnailUri: string | null;
   ratio: number | null;
   description: string; // e.g. "video dari raka.run, durasi 0 menit 15 detik"
+  onLongPress?: () => void;
   children: ReactNode; // play icon and duration
 }) {
   const [playing, setPlaying] = useState(false);
@@ -127,6 +133,7 @@ function PlayableVideo({
       accessibilityRole="button"
       accessibilityLabel={`Putar ${description}`}
       onPress={() => setPlaying(true)}
+      onLongPress={onLongPress}
       style={({ pressed }) => [
         styles.media,
         styles.video,
