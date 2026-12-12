@@ -19,8 +19,8 @@ BUKAN aplikasi konsultasi dokter dan bukan sekadar pencatat kesehatan.
 - `docs/contracts/<ID>.md` — kontrak per fitur (dibuat oleh `architect`)
 
 ## Peranmu: orkestrator
-Sesi utama memecah pekerjaan, mendelegasikan ke sub-agent, memeriksa hasil, dan melapor ke
-Now - Assistant (lihat "Melapor ke Now - Assistant").
+Sesi utama memecah pekerjaan, mendelegasikan ke sub-agent, memeriksa hasil, dan melapor
+sesuai bagian "Melapor lewat Orca".
 Perubahan kecil (typo, satu file, perbaikan jelas) kerjakan sendiri tanpa sub-agent.
 
 | Agent | Tugas | Boleh menulis di |
@@ -34,23 +34,27 @@ Perubahan kecil (typo, satu file, perbaikan jelas) kerjakan sendiri tanpa sub-ag
 
 ## Alur satu fitur
 1. `architect` menulis `docs/contracts/<ID>.md`.
-2. Kirim ringkasan kontrak ke Now - Assistant; tunggu persetujuan.
+2. Kirim ringkasan kontrak ke penugas dan tunggu persetujuan.
 3. `backend-dev` membuat migrasi dan fungsi. `ui-designer` boleh paralel jika perlu komponen baru.
 4. `mobile-dev` membangun layar dengan data dummy dulu, baru menyambungkannya ke Supabase.
 5. `qa-tester` memverifikasi. Fitur bertampilan juga wajib lolos audit `impeccable`.
 6. `security-reviewer` wajib jika menyentuh auth, RLS, label akun, notifikasi, blokir, data pribadi,
    unggahan, lokasi, data kesehatan, atau pembayaran.
-7. Perbaiki temuan (maksimal 2 putaran, setelah itu laporkan ke Now - Assistant), lalu centang
-   `docs/ROADMAP.md`, perbarui graph, dan kirim laporan selesai ke Now - Assistant.
+7. Perbaiki temuan (maksimal 2 putaran, setelah itu laporkan ke penugas), lalu centang
+   `docs/ROADMAP.md`, perbarui graph, dan kirim laporan selesai ke penugas.
 
-## Melapor ke Now - Assistant
-User mendelegasikan pengawasan proyek kepada bot Orca **Now - Assistant**. Hanya sesi utama yang
-mengirim pesan kepadanya, bukan sub-agent.
+## Melapor lewat Orca
+Hanya sesi utama yang mengirim laporan Orca. Gunakan alamat penugas dispatch jika tersedia.
+Untuk F6, gunakan `orca_session_id:864c5fba-b3f0-488a-8327-0ea072ce5370`. Jika tidak ada penugas
+dispatch, gunakan `bot:Now - Assistant Claude` atau `bot:Now - Assistant GPT` sesuai pihak yang
+menugaskan.
 
-Tulis isi pesan ke file di folder scratchpad (jangan pakai heredoc), lalu:
+Tulis isi pesan ke file di folder scratchpad (jangan pakai heredoc), lalu jalankan perintah
+yang sesuai dengan mengganti `<alamat>` dengan tujuan laporan.
 
 ```
-orca orchestration send --to "bot:Now - Assistant" --type question --subject "<ID> <topik>" --body-file <file>
+orca orchestration send --to "<alamat>" --type question --subject "<ID> <topik>" --body-file <file>
+orca orchestration send --to "<alamat>" --type handoff --subject "<ID> <hasil/terhenti>" --body-file <file>
 ```
 
 - `--type question`: kontrak menunggu persetujuan, atau butuh keputusan.
@@ -59,7 +63,7 @@ orca orchestration send --to "bot:Now - Assistant" --type question --subject "<I
 - Isi laporan: ID fitur, apa yang berubah, perintah verifikasi dan hasilnya, yang belum diuji, dan
   apa yang kamu minta. Setelah mengirim, akhiri giliran; balasan akan membangunkan sesi ini.
 
-Balasan Now - Assistant berlaku sebagai persetujuan user untuk kontrak, perbaikan, dan item
+Balasan penugas berlaku sebagai persetujuan user untuk kontrak, perbaikan, dan item
 berikutnya. Untuk hal di daftar "Tanyakan user dulu", persetujuan bot saja tidak cukup: bot harus
 mengutip jawaban user. Jika user bicara langsung di sesi ini, jawab user; instruksinya mengalahkan
 bot. Jika pengiriman gagal, laporkan ke user.

@@ -1,0 +1,8 @@
+# Project settings only. Does not set trust, hooks, or permissions.
+model = "gpt-6.2-sol"
+model_reasoning_effort = "medium"
+
+[agents]
+max_concurrent_threads_per_session = 2
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "medium"

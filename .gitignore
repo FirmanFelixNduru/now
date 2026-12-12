@@ -46,6 +46,7 @@ yarn-error.*
 !.env.example
 
 # local tooling output
+/.codex/verification/
 graphify-out/
 figma-export/
 coverage/
