@@ -177,6 +177,7 @@ function Thread({ postId }: { postId: string }) {
           <View style={styles.post}>
             <PostCard
               post={post}
+              onAuthorPress={() => router.push(`/user/${post.authorUsername}`)}
               onBlocked={removeAuthor}
               onLikeChange={(next) => setResult((current) => current && { ...current, post: next })}
               onFollowChange={(_authorId, following) =>

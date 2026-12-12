@@ -118,9 +118,20 @@ describe('error map', () => {
   });
 });
 
+it('reports an account as kind "profile" and never looks up its author', async () => {
+  expect(await data.reportContent('profile', ID, 'spam')).toEqual({ error: null });
+  expect(lastCalls()).toEqual([
+    ['reports', ['insert', { target_kind: 'profile', target_id: ID, reason: 'spam' }]],
+  ]);
+  rec.reset();
+
+  expect(await data.fetchContentAuthor('profile', ID)).toBeNull();
+  expect(rec.calls).toEqual([]);
+});
+
 describe('no request', () => {
   it.each([
-    ['unknown kind', () => data.reportContent('profile' as data.ReportKind, ID, 'spam'), 'invalid'],
+    ['unknown kind', () => data.reportContent('account' as data.ReportKind, ID, 'spam'), 'invalid'],
     ['unknown reason', () => data.reportContent('post', ID, 'x' as data.ReportReason), 'invalid'],
     ['report id not a UUID', () => data.reportContent('post', 'p1', 'spam'), 'not_found'],
     ['block id not a UUID', () => data.blockUser('user-bima'), 'not_found'],

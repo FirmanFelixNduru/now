@@ -2,7 +2,7 @@
 // Fake ids ('user-<username>', 'p1') are not UUIDs, so the UUID checks of the real layer are not copied.
 import { currentUserId } from '../../src/features/auth/session';
 
-export type ReportKind = 'post' | 'reply' | 'story' | 'message';
+export type ReportKind = 'post' | 'reply' | 'story' | 'message' | 'profile';
 export type ReportReason =
   | 'not_sport'
   | 'spam'
@@ -87,7 +87,7 @@ export function onContentAuthor(finder: typeof findAuthor): void {
 }
 
 export function fetchContentAuthor(kind: ReportKind, id: string): Promise<ContentAuthor | null> {
-  if (!currentState() || takeError()) return Promise.resolve(null);
+  if (!currentState() || takeError() || kind === 'profile') return Promise.resolve(null);
   return Promise.resolve(findAuthor(kind, id));
 }
 
@@ -99,7 +99,7 @@ export function reportContent(
   const store = currentState();
   if (!store) return Promise.resolve({ error: 'network' });
   if (
-    !['post', 'reply', 'story', 'message'].includes(kind) ||
+    !['post', 'reply', 'story', 'message', 'profile'].includes(kind) ||
     !REPORT_REASONS.some((item) => item.reason === reason)
   ) {
     return Promise.resolve({ error: 'invalid' });

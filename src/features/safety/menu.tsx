@@ -12,6 +12,7 @@ export const KIND_NOUN: Record<ReportKind, string> = {
   reply: 'balasan',
   story: 'story',
   message: 'pesan',
+  profile: 'akun',
 };
 
 // Asks first, then blocks; presses while a block is pending are ignored.

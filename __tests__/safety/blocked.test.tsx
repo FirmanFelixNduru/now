@@ -1,10 +1,10 @@
-// F3-4 criterion 18: the blocked accounts screen and its entry in Profil (contract section 6.3).
+// F3-4 criterion 18: the blocked accounts screen and its entry, moved to Settings by F5-1.
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Alert, type AlertButton } from 'react-native';
 
-import Profile from '../../app/(app)/(tabs)/profile';
 import BlockedScreen from '../../app/(app)/blocked';
+import Settings from '../../app/(app)/settings';
 import * as safety from '../../src/features/safety/data';
 import { fake } from '../helpers/fakeSupabase';
 
@@ -102,17 +102,17 @@ it('alerts and keeps the row when unblocking fails', async () => {
   expect(screen.getByText('bima.lift')).toBeTruthy();
 });
 
-it('goes back, or to Profil without history', async () => {
+it('goes back, or to Pengaturan without history', async () => {
   jest.mocked(router.canGoBack).mockReturnValue(false);
   await open();
 
   await press('Kembali');
 
-  expect(router.replace).toHaveBeenCalledWith('/profile');
+  expect(router.replace).toHaveBeenCalledWith('/settings');
 });
 
-it('Profil links to the list', async () => {
-  await render(<Profile />);
+it('Pengaturan links to the list', async () => {
+  await render(<Settings />);
 
   await press('Akun yang diblokir');
 

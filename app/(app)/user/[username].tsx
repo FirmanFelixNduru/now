@@ -1,14 +1,16 @@
-// Another account's profile. Contract: docs/contracts/F4-1.md, section 4.2. F5-1 extends it.
+// Another account's profile. Contracts: docs/contracts/F4-1.md, section 4.2 and F5-1.md, section 4.4.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AccountLabels } from '../../../src/components/ui/AccountLabels';
 import { Avatar } from '../../../src/components/ui/Avatar';
 import { Button } from '../../../src/components/ui/Button';
 import { currentUserId } from '../../../src/features/auth/session';
+import { fetchAchievements } from '../../../src/features/profile/data';
+import { ProfileHeader } from '../../../src/features/profile/ProfileHeader';
+import { ProfilePostList } from '../../../src/features/profile/ProfilePostList';
 import { OptionsButton, useBlock } from '../../../src/features/safety/menu';
 import { fetchProfile, type UserProfile } from '../../../src/features/search/data';
 import {
@@ -16,7 +18,6 @@ import {
   Failed,
   FollowButton,
   Loading,
-  sportNames,
   UnblockButton,
 } from '../../../src/features/search/parts';
 import { colors, pressedOpacity, space, typography } from '../../../src/theme';
@@ -48,10 +49,25 @@ export default function UserScreen() {
   );
 }
 
+const report = (id: string) => router.push(`/report?kind=profile&id=${id}`);
+
+type Result = Awaited<ReturnType<typeof fetchProfile>> & { achievements: string[] };
+
+// Achievements are only asked for with a server id, and only for an account that will be shown.
+async function load(username: string): Promise<Result> {
+  const found = await fetchProfile(username);
+  const { profile } = found;
+  if (!profile || profile.blockedByMe || profile.id === currentUserId()) {
+    return { ...found, achievements: [] };
+  }
+  const { achievements, error } = await fetchAchievements(profile.id);
+  return error ? { profile: null, error, achievements } : { ...found, achievements };
+}
+
 function Profile({ username }: { username: string }) {
   const [attempt, setAttempt] = useState(0);
   // null while loading.
-  const [result, setResult] = useState<Awaited<ReturnType<typeof fetchProfile>> | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
 
   const patch = (changes: Partial<UserProfile>) =>
     setResult(
@@ -66,10 +82,12 @@ function Profile({ username }: { username: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    const apply = (next: Awaited<ReturnType<typeof fetchProfile>>) => {
+    const apply = (next: Result) => {
       if (!cancelled) setResult(next);
     };
-    void fetchProfile(username).then(apply, () => apply({ profile: null, error: 'network' }));
+    void load(username).then(apply, () =>
+      apply({ profile: null, error: 'network', achievements: [] }),
+    );
     return () => {
       cancelled = true;
     };
@@ -113,46 +131,48 @@ function Profile({ username }: { username: string }) {
           </Text>
         </View>
         <UnblockButton profile={profile} onUnblocked={reload} />
+        <Button label="Laporkan akun" variant="outline" onPress={() => report(profile.id)} />
       </ScrollView>
     );
   }
 
-  const sports = sportNames(profile.sports);
-
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Avatar name={profile.displayName} size={80} />
-      <View style={styles.identity}>
-        <Text style={styles.name}>{profile.displayName}</Text>
-        <Text style={styles.muted}>@{profile.username}</Text>
-        <AccountLabels labels={profile.labels} />
-      </View>
-      {profile.bio !== null && <Text style={styles.body}>{profile.bio}</Text>}
-      {sports !== '' && <Text style={styles.body}>Olahraga favorit: {sports}</Text>}
-      <View style={styles.actions}>
-        <View style={styles.follow}>
-          <FollowButton profile={profile} onChange={(_id, following) => patch({ following })} />
+    <ProfilePostList
+      userId={profile.id}
+      header={
+        <View style={styles.profile}>
+          <ProfileHeader profile={profile} achievements={result.achievements} />
+          <View style={styles.actions}>
+            <View style={styles.follow}>
+              <FollowButton profile={profile} onChange={(_id, following) => patch({ following })} />
+            </View>
+            <Button
+              label="Kirim pesan"
+              accessibilityLabel={`Kirim pesan ke ${profile.username}`}
+              variant="secondary"
+              onPress={() => router.push(`/messages/${profile.username}`)}
+            />
+            <OptionsButton
+              label={`Opsi profil ${profile.username}`}
+              onPress={() =>
+                // Android alerts allow no more than three buttons.
+                Alert.alert(profile.username, undefined, [
+                  { text: 'Laporkan akun', onPress: () => report(profile.id) },
+                  {
+                    text: `Blokir ${profile.username}`,
+                    onPress: () => block(profile.username, profile.id),
+                  },
+                  { text: 'Batal', style: 'cancel' },
+                ])
+              }
+            />
+          </View>
+          <Text accessibilityRole="header" style={styles.section}>
+            Utas
+          </Text>
         </View>
-        <Button
-          label="Kirim pesan"
-          accessibilityLabel={`Kirim pesan ke ${profile.username}`}
-          variant="secondary"
-          onPress={() => router.push(`/messages/${profile.username}`)}
-        />
-        <OptionsButton
-          label={`Opsi profil ${profile.username}`}
-          onPress={() =>
-            Alert.alert(profile.username, undefined, [
-              {
-                text: `Blokir ${profile.username}`,
-                onPress: () => block(profile.username, profile.id),
-              },
-              { text: 'Batal', style: 'cancel' },
-            ])
-          }
-        />
-      </View>
-    </ScrollView>
+      }
+    />
   );
 }
 
@@ -169,8 +189,13 @@ const styles = StyleSheet.create({
   title: { ...typography.title, fontWeight: '800', color: colors.text, flexShrink: 1 },
   state: { padding: space.xl, gap: space.md },
   content: { padding: space.xl, gap: space.lg },
-  identity: { gap: space.xs },
-  name: { ...typography.title, color: colors.text },
+  profile: {
+    paddingHorizontal: space.xl,
+    paddingTop: space.sm,
+    paddingBottom: space.md,
+    gap: space.lg,
+  },
+  section: { ...typography.heading, color: colors.text, marginTop: space.sm },
   body: { ...typography.body, color: colors.text, flexShrink: 1 },
   muted: { ...typography.body, color: colors.textMuted },
   blocked: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

@@ -2,7 +2,7 @@
 // Auth comes from fakeSupabase; tables and Storage record every call and answer from queues.
 import { supabase as auth } from './fakeSupabase';
 
-type Response = { data?: unknown; error?: unknown; status?: number };
+type Response = { data?: unknown; error?: unknown; status?: number; count?: number };
 type Op = [string, ...unknown[]];
 export type Call = { table: string; ops: Op[] };
 

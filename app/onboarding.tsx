@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../src/components/ui/Button';
 import { FormError } from '../src/features/auth/FormError';
 import { currentUserId, finishOnboarding } from '../src/features/auth/session';
-import { AUTH_ERROR_MESSAGES } from '../src/features/auth/validation';
+import { AUTH_ERROR_MESSAGES, cleanBio, hasForbiddenBioChar } from '../src/features/auth/validation';
 import { saveOnboarding, type SaveResult } from '../src/features/onboarding/data';
 import {
   InterestsStep,
@@ -75,6 +75,13 @@ export default function OnboardingScreen() {
     setError(undefined);
   };
 
+  // The server refuses direction controls, which can come along with pasted text.
+  const next = () => {
+    if (step === 0 && hasForbiddenBioChar(draft.bio)) {
+      setError('Bio memuat karakter yang tidak diizinkan.');
+    } else goTo(step + 1);
+  };
+
   const skip = () => {
     if (!loading) finishOnboarding();
   };
@@ -86,7 +93,7 @@ export default function OnboardingScreen() {
     const owner = currentUserId();
     let result: SaveResult;
     try {
-      result = await saveOnboarding({ ...draft, bio: draft.bio.trim() || null });
+      result = await saveOnboarding({ ...draft, bio: cleanBio(draft.bio) });
     } catch {
       result = { error: 'network' };
     } finally {
@@ -137,7 +144,7 @@ export default function OnboardingScreen() {
           <View style={styles.filler} />
           <Button
             label={last ? 'Selesai' : 'Lanjut'}
-            onPress={last ? () => void save() : () => goTo(step + 1)}
+            onPress={last ? () => void save() : next}
             loading={loading}
           />
         </ScrollView>

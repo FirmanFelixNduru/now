@@ -17,8 +17,11 @@ ke Supabase.
 - `profiles` (username, nama tampilan, bio) dan `profile_private` (rentang usia, hanya pemilik)
 - `user_sports`, `user_goals`, `user_topics`, `achievements`
 - `account_labels` (coach, partner), `certifications`
-- `follows`, `blocks`, `reports` (utas, balasan, story; hanya bisa di-insert klien). Admin membaca antrean lewat
-  view `private.report_queue`
+- `follows`, `blocks`, `reports` (utas, balasan, story, pesan, akun; hanya bisa di-insert klien). Admin membaca antrean
+  lewat view `private.report_queue`
+- Profil: `achievements` (maksimal 10 baris per akun, hanya dibaca klien, tersembunyi bila ada blokir di arah mana
+  pun). Satu-satunya jalur tulis profil setelah onboarding adalah RPC `update_profile` (definer); username tidak bisa
+  diubah. Utas satu akun dibaca lewat `profile_posts` (hak pemanggil, 20 per halaman)
 - `posts`, `likes`, `replies`: satu media per utas langsung di kolom `posts` (`media_kind`, `media_path`,
   `thumb_path` pratinjau video, ukuran, durasi); tabel `post_media` tidak dibuat. Jumlah suka/balasan dihitung server.
 - `stories` (dengan `expires_at`, kolom media yang sama), `story_views`, `story_replies` (balasan privat ke
@@ -53,6 +56,14 @@ ke Supabase.
 - Admin di Studio: beri/cabut label dengan menambah/menghapus baris `account_labels`. Laporan: buka
   `private.report_queue`; untuk menurunkan konten, hapus baris di `posts`/`replies`/`stories`, hapus berkasnya di
   bucket `media`, lalu set `reports.status = 'actioned'` dan `handled_at` (tolak: `'dismissed'`).
+- Laporan akun menyimpan salinan bukti di `reports.snapshot` (nama, bio, pencapaian, olahraga saat dilaporkan), diisi
+  trigger dan hanya terlihat di `private.report_queue`. Salinan ikut terhapus bersama baris laporannya, tetapi tidak
+  otomatis saat akun terlapor dihapus (putuskan di F8-1).
+- Teks profil dibersihkan di server (dan disalin di klien): karakter kendali dan pembalik arah ditolak, nama dan
+  pencapaian harus punya karakter terlihat, huruf mirip ikut dicek untuk kata terlarang. Daftar huruf mirip dipilih
+  manual, bukan seluruh tabel confusables Unicode.
+- Risiko yang diterima: akun yang diblokir bisa membaca lagi nama dan bio pemblokir dengan memblokir balik (hanya bila
+  sudah tahu id-nya), dan bisa menduga akun ada lewat cek ketersediaan username.
 - Data kesehatan termasuk data pribadi spesifik menurut UU PDP (UU 27/2022): minta persetujuan
   eksplisit, privat secara default, sediakan hapus akun.
 - Rentang usia, wellness goals, dan notifikasi hanya bisa dibaca pemiliknya.

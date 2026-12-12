@@ -31,9 +31,9 @@
   - Temuan uji HP (pesan gagal muat baru muncul setelah 74 detik) sudah diperbaiki: percobaan ulang otomatis dimatikan. Keterbatasan yang tersisa: bila sesi login sudah kedaluwarsa dan server diam, pesan bisa baru muncul sekitar 45 detik.
 
 ## F5 — Profil
-- [ ] F5-1 Bio, olahraga favorit, pencapaian, utas sendiri, settings
-  - Dari audit F3-4, putuskan saat merancang F5-1: (a) akun yang diblokir bisa membaca kolom profil pemblokir lagi dengan memblokir balik; (b) pemblokir tidak bisa melaporkan konten akun yang sudah ia blokir, padahal orang lain masih melihatnya.
-  - Dari audit F4-1 (risiko rendah, diterima): lewat API, akun yang diblokir masih bisa menduga ia diblokir dengan membandingkan pencarian profil (kosong) dan cek ketersediaan username (terpakai).
+- [x] F5-1 Bio, olahraga favorit, pencapaian, utas sendiri, settings
+  - Keputusan owner: akun yang diblokir membaca nama dan bio lagi dengan memblokir balik, dan menduga lewat cek username, diterima sebagai risiko; pemblokir melapor lewat "Laporkan akun" di profil yang ia blokir.
+  - Untuk F8-1: salinan bukti laporan akun (`reports.snapshot`) tidak ikut terhapus saat akun terlapor dihapus.
 - [ ] F5-2 Streak
 - [ ] F5-3 Kartu smartwatch dengan data dummy
 

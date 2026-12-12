@@ -52,7 +52,8 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 - Semua pengguna bisa posting life update olahraga dan berbagi program.
 - Like, balas, follow.
 - Feed berisi semua utas dari semua akun, terbaru dulu. Story yang tampil adalah semua story aktif.
-- Follow hanya terlihat oleh kedua pihak; jumlah dan daftar pengikut diputuskan di F5-1.
+- Follow hanya terlihat oleh kedua pihak. Jumlah pengikut dan mengikuti hanya tampil di profil sendiri; daftar pengikut
+  tidak ada.
 - Batas media: foto JPEG maksimal 1440 px; video MP4/MOV maksimal 50 MB, tanpa batas durasi. Lokasi dibuang di HP
   sebelum unggah.
 - Belum ada hapus utas, balasan, atau story sendiri; moderasi lewat Studio.
@@ -77,10 +78,10 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 ### 5. Search
 - Hanya mencari nama dan membuka profil, mirip Threads.
 - Sebelum mengetik: tampilkan pilihan profil, maksimal 9, akun berlabel dulu lalu akun terbaru.
-- Kartu pilihan tanpa jumlah pengikut (diganti olahraga favorit) sampai F5-1.
+- Kartu pilihan tanpa jumlah pengikut (diganti olahraga favorit).
 - Cari minimal 2 huruf, maksimal 20 hasil. Diri sendiri tidak muncul di hasil cari.
-- Profil orang lain berisi nama, username, label, bio, olahraga favorit, Ikuti, dan Blokir; utas akun itu
-  menyusul di F5-1.
+- Profil orang lain berisi nama, username, label, bio, olahraga favorit, pencapaian, utas akun itu, Ikuti, Blokir, dan
+  Laporkan akun.
 
 ### 6. Profil pribadi
 - Bio, olahraga favorit, pencapaian (contoh: "JRF Marathon 2025 Finisher").
@@ -88,6 +89,10 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 - Connect smartwatch: steps, kalori terbakar, exercise.
 - Utas milik sendiri (teks, foto, video).
 - Settings dan notifikasi.
+- Pencapaian berupa teks bebas, maksimal 10 baris dan 80 karakter per baris, tidak diverifikasi admin.
+- Nama tampilan bisa diubah; username tidak bisa diubah.
+- Kata coach, partner, admin, dan sejenisnya boleh di bio dan pencapaian; larangannya hanya untuk username dan nama
+  tampilan.
 
 ## Aturan produk
 - Konten hanya seputar olahraga. Konten di luar itu bisa dilaporkan dan diturunkan.
@@ -95,10 +100,16 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 - Lapor: utas, balasan, dan story, dengan satu dari enam alasan (Bukan tentang olahraga · Spam atau
   penipuan · Pelecehan atau ujaran kebencian · Konten seksual · Kekerasan atau berbahaya · Lainnya),
   tanpa kolom teks. Maksimal 20 laporan per hari per akun.
-- Lapor akun ditunda ke F5-1. Belum ada kabar ke pelapor atau sanksi akun.
+- Lapor akun: enam alasan yang sama, batas 20 per hari bersama laporan konten. Belum ada kabar ke pelapor atau sanksi
+  akun. Akun boleh dilaporkan lagi oleh pelapor yang sama setelah laporan sebelumnya ditangani admin.
+- Pemblokir bisa "Laporkan akun" dari profil yang ia blokir; kontennya tetap tersembunyi.
+- Saat akun dilaporkan, server menyimpan salinan nama, bio, pencapaian, dan olahraganya sebagai bukti. Salinan itu
+  hanya terlihat admin dan ikut terhapus bersama laporannya.
 - Blokir: yang diblokir tidak diberi tahu; konten dan profil pemblokir hilang baginya. Follow di antara
   keduanya terhapus dan tidak kembali saat blokir dibuka. Suka dan balasan lama tetap disimpan, dan
   balasannya disembunyikan.
+- Risiko yang diterima: akun yang diblokir bisa membaca lagi nama dan bio pemblokir dengan memblokir balik (hanya bila
+  sudah tahu id-nya), dan bisa menduga sebuah akun ada lewat cek ketersediaan username.
 - Instruktur di Beranda tetap data dummy; teks sertifikasinya diputuskan nanti.
 - Streak (usulan): jumlah hari berturut-turut dengan minimal satu posting olahraga atau
   satu sesi exercise.

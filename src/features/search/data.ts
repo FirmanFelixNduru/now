@@ -18,6 +18,8 @@ export type ProfileCard = {
 };
 export type UserProfile = ProfileCard & { bio: string | null };
 
+export const PROFILE_COLUMNS =
+  'id, username, display_name, bio, labels, sports, followed_by_me, blocked_by_me';
 export const SEARCH_MIN = 2;
 export const SEARCH_MAX = 50;
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -33,7 +35,7 @@ type Row = Record<string, unknown>;
 const str = (value: unknown) => (typeof value === 'string' ? value : '');
 
 // Rows of the profile_card view; a row without an id or username is dropped.
-function toProfiles(rows: unknown[]): UserProfile[] {
+export function toProfiles(rows: unknown[]): UserProfile[] {
   return (rows as Row[]).flatMap((row) => {
     const id = str(row.id);
     const username = str(row.username);
@@ -87,7 +89,7 @@ export async function fetchProfile(
   if (currentUserId() === null) return { profile: null, error: 'network' };
   const { data, error } = await supabase
     .from('profile_card')
-    .select('id, username, display_name, bio, labels, sports, followed_by_me, blocked_by_me')
+    .select(PROFILE_COLUMNS)
     .eq('username', name)
     .maybeSingle();
   if (error) return { profile: null, error: 'network' };

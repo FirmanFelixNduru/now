@@ -726,3 +726,13 @@ describe('a save that finishes after the account changed', () => {
     noTabs();
   });
 });
+
+// F5-1: the server refuses direction controls, so onboarding says so instead of a network error.
+it('keeps a bio with direction controls on step 1 and explains why', async () => {
+  await startOnboarding();
+  await type('Bio', 'Lari \u200Fpagi');
+  await press('Lanjut');
+
+  expect(screen.getByText('Bio memuat karakter yang tidak diizinkan.')).toBeTruthy();
+  expectStep(1, 'Kenalan dulu');
+});

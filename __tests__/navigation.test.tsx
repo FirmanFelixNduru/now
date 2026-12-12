@@ -6,6 +6,8 @@ import RootLayout from '../app/_layout';
 import Login from '../app/login';
 import AppLayout from '../app/(app)/_layout';
 import Blocked from '../app/(app)/blocked';
+import EditProfile from '../app/(app)/edit-profile';
+import Settings from '../app/(app)/settings';
 import Conversation from '../app/(app)/messages/[username]';
 import Inbox from '../app/(app)/messages/index';
 import Report from '../app/(app)/report';
@@ -27,6 +29,7 @@ import { signIn, signOut } from '../src/features/auth/session';
 jest.mock('../src/features/community/data', () => jest.requireActual('./helpers/fakeCommunity'));
 jest.mock('../src/features/messages/data', () => jest.requireActual('./helpers/fakeMessages'));
 jest.mock('../src/features/search/data', () => jest.requireActual('./helpers/fakeSearch'));
+jest.mock('../src/features/profile/data', () => jest.requireActual('./helpers/fakeProfile'));
 
 const routes = {
   _layout: RootLayout,
@@ -35,6 +38,8 @@ const routes = {
   onboarding: Onboarding,
   '(app)/_layout': AppLayout,
   '(app)/blocked': Blocked,
+  '(app)/edit-profile': EditProfile,
+  '(app)/settings': Settings,
   '(app)/messages/index': Inbox,
   '(app)/messages/[username]': Conversation,
   '(app)/report': Report,
@@ -55,7 +60,7 @@ const TABS = [
   { label: 'Beranda', path: '/', description: 'Instruktur · Coach' },
   { label: 'Community', path: '/community', header: 'Ruang', description: 'Utas terbaru' },
   { label: 'Search', path: '/search', description: 'Raka Pratama' },
-  { label: 'Profil', path: '/profile', description: 'Bio, streak, dan utasmu akan tampil di sini.' },
+  { label: 'Profil', path: '/profile', header: '@rina.run', description: 'Lari pagi, yoga sore.' },
 ];
 
 const HOME_HEADER = /^Good (Morning|Afternoon|Evening)/;
@@ -432,6 +437,53 @@ describe('profiles', () => {
 
     expect(screen).toHavePathname('/login');
     expect(screen.queryByText('Raka Pratama')).toBeNull();
+  });
+});
+
+// F5-1 acceptance criteria 12 to 14 and 16: the routes around the own profile.
+describe('own profile', () => {
+  const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));
+
+  it('opens Pengaturan, the blocked list and back again without a tab bar', async () => {
+    await start('/profile');
+
+    await press('Pengaturan');
+    expect(screen).toHavePathname('/settings');
+    expect(screen.queryByRole('button', { name: tabName('Community') })).toBeNull();
+    await press('Akun yang diblokir');
+    expect(screen).toHavePathname('/blocked');
+    await press('Kembali');
+    expect(screen).toHavePathname('/settings');
+    await press('Kembali');
+
+    expect(screen).toHavePathname('/profile');
+  });
+
+  it('opens Edit profil and returns without asking when nothing changed', async () => {
+    await start('/profile');
+
+    await press('Edit profil');
+    expect(screen).toHavePathname('/edit-profile');
+    await press('Kembali');
+
+    expect(screen).toHavePathname('/profile');
+  });
+
+  it.each(['/settings', '/edit-profile'])('goes to "/profile" from a direct link to %s', async (url) => {
+    await start(url);
+
+    await press('Kembali');
+
+    expect(screen).toHavePathname('/profile');
+  });
+
+  it.each(['/settings', '/edit-profile'])('sends a signed-out visitor of %s to Login', async (url) => {
+    await act(async () => signOut());
+
+    await start(url);
+
+    expect(screen).toHavePathname('/login');
+    expect(screen.queryByText('Username tidak bisa diubah.')).toBeNull();
   });
 });
 

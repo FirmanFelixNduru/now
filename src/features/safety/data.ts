@@ -1,10 +1,10 @@
-// Report and block data layer. Contract: docs/contracts/F3-4.md, section 5.2.
+// Report and block data layer. Contracts: docs/contracts/F3-4.md, section 5.2 and F5-1.md, section 3.3.
 // Never log: usernames and report reasons are personal data.
 import { supabase } from '../../lib/supabase';
 import { UUID } from '../../lib/uuid';
 import { currentUserId } from '../auth/session';
 
-export type ReportKind = 'post' | 'reply' | 'story' | 'message';
+export type ReportKind = 'post' | 'reply' | 'story' | 'message' | 'profile';
 export type ReportReason =
   | 'not_sport'
   | 'spam'
@@ -38,7 +38,7 @@ export async function reportContent(
 ): Promise<{ error: SafetyError | null }> {
   if (currentUserId() === null) return { error: 'network' };
   if (
-    !['post', 'reply', 'story', 'message'].includes(kind) ||
+    !['post', 'reply', 'story', 'message', 'profile'].includes(kind) ||
     !REPORT_REASONS.some((item) => item.reason === reason)
   ) {
     return { error: 'invalid' };
@@ -50,6 +50,24 @@ export async function reportContent(
     .insert({ target_kind: kind, target_id: id, reason });
   // 23505: already reported, which is what the caller asked for.
   return { error: error && error.code !== '23505' ? mapError(error, status) : null };
+}
+
+// The account named on the report screen. No row: gone or not visible to this account.
+export async function fetchReportTarget(
+  userId: string,
+): Promise<{ username: string | null; error: 'network' | 'not_found' | null }> {
+  if (currentUserId() === null) return { username: null, error: 'network' };
+  if (!UUID.test(userId)) return { username: null, error: 'not_found' };
+  const { data, error } = await supabase
+    .from('profile_card')
+    .select('username')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) return { username: null, error: 'network' };
+  const username = (data as { username?: unknown } | null)?.username;
+  return typeof username === 'string' && username !== ''
+    ? { username, error: null }
+    : { username: null, error: 'not_found' };
 }
 
 export async function blockUser(userId: string): Promise<{ error: SafetyError | null }> {
@@ -102,7 +120,8 @@ export async function fetchContentAuthor(
   kind: ReportKind,
   id: string,
 ): Promise<ContentAuthor | null> {
-  if (currentUserId() === null || !UUID.test(id)) return null;
+  // An account report offers no block button: blocking lives in the profile options.
+  if (kind === 'profile' || currentUserId() === null || !UUID.test(id)) return null;
   // Replies and messages carry no username column, so the profile is embedded.
   const embedded = kind === 'reply' || kind === 'message';
   const query =

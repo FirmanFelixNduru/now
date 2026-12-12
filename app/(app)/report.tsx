@@ -1,7 +1,7 @@
 // Laporkan konten. Contract: docs/contracts/F3-4.md, section 6.2.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -10,6 +10,7 @@ import { currentUserId } from '../../src/features/auth/session';
 import {
   blockUser,
   fetchContentAuthor,
+  fetchReportTarget,
   REPORT_REASONS,
   reportContent,
   type ContentAuthor,
@@ -18,6 +19,7 @@ import {
   type SafetyError,
 } from '../../src/features/safety/data';
 import { KIND_NOUN, useBlock } from '../../src/features/safety/menu';
+import { Failed, Loading } from '../../src/features/search/parts';
 import { UUID } from '../../src/lib/uuid';
 import { colors, pressedOpacity, space, typography } from '../../src/theme';
 
@@ -32,7 +34,11 @@ const ERRORS: Record<SafetyError, string> = {
 };
 
 const isKind = (value: unknown): value is ReportKind =>
-  value === 'post' || value === 'reply' || value === 'story' || value === 'message';
+  value === 'post' ||
+  value === 'reply' ||
+  value === 'story' ||
+  value === 'message' ||
+  value === 'profile';
 
 export default function ReportScreen() {
   const { kind, id, then } = useLocalSearchParams<{ kind?: string; id?: string; then?: string }>();
@@ -47,6 +53,28 @@ export default function ReportScreen() {
   // The ref blocks a second press that arrives before the sending state has rendered.
   const pending = useRef(false);
   const block = useBlock(() => router.dismissTo(kind === 'message' ? '/messages' : '/community'));
+
+  // An account report names the account first, so a forged link cannot hide who is reported.
+  const profileId = kind === 'profile' && id && UUID.test(id) ? id : null;
+  const [attempt, setAttempt] = useState(0);
+  const [lookedUp, setLookedUp] = useState<
+    (Awaited<ReturnType<typeof fetchReportTarget>> & { id: string }) | null
+  >(null);
+  // null while loading; a result for another id does not count.
+  const target = lookedUp?.id === profileId ? lookedUp : null;
+
+  useEffect(() => {
+    if (!profileId) return;
+    let cancelled = false;
+    void fetchReportTarget(profileId)
+      .catch(() => ({ username: null, error: 'network' as const }))
+      .then((result) => {
+        if (!cancelled) setLookedUp({ ...result, id: profileId });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profileId, attempt]);
 
   if (!isKind(kind) || typeof id !== 'string' || !UUID.test(id)) {
     return (
@@ -96,7 +124,27 @@ export default function ReportScreen() {
         <Text accessibilityRole="header" style={styles.title}>
           Laporkan {KIND_NOUN[kind]}
         </Text>
-        {sent ? (
+        {target?.username ? <Text style={styles.text}>@{target.username}</Text> : null}
+        {profileId && !target?.username ? (
+          <>
+            {!target ? (
+              <Loading label="Memuat profil" />
+            ) : target.error === 'network' ? (
+              <Failed
+                message="Profil belum bisa dimuat."
+                onRetry={() => {
+                  setLookedUp(null);
+                  setAttempt((n) => n + 1);
+                }}
+              />
+            ) : (
+              <Text accessibilityLiveRegion="polite" style={styles.text}>
+                Profil tidak ditemukan.
+              </Text>
+            )}
+            <Button label="Tutup" variant="secondary" onPress={close} />
+          </>
+        ) : sent ? (
           <>
             <Text accessibilityLiveRegion="polite" style={styles.text}>
               Laporan terkirim. Terima kasih, admin akan meninjaunya.

@@ -46,7 +46,7 @@ const submit = async () => {
 };
 
 it.each([
-  ['unknown kind', { ...valid, kind: 'profile' }],
+  ['unknown kind', { ...valid, kind: 'account' }],
   ['id not a UUID', { ...valid, id: 'p1' }],
   ['no parameters', {} as Record<string, string>],
 ])('%s: not found, no request', async (_n, params) => {
@@ -63,6 +63,7 @@ it.each([
   ['post', 'utas'],
   ['reply', 'balasan'],
   ['story', 'story'],
+  ['profile', 'akun'],
 ])('titles a %s report', async (kind, noun) => {
   await open({ ...valid, kind });
 
@@ -149,4 +150,84 @@ it.each([
   expect(screen.queryByText(THANKS)).toBeNull();
   expect(radio('Konten seksual').props.accessibilityState.checked).toBe(true);
   expect(button('Kirim laporan')).toBeEnabled();
+});
+
+// F5-1 criterion 15: an account report offers no block button after sending.
+const card = { data: { username: 'raka.run' } };
+const lookup = {
+  table: 'profile_card',
+  ops: [['select', 'username'], ['eq', 'id', ID], ['maybeSingle']],
+};
+const openAccount = async () => {
+  await open({ ...valid, kind: 'profile' });
+  await act(async () => {});
+};
+
+it('sends an account report titled "Laporkan akun", without a block button', async () => {
+  rec.answer('profile_card', card);
+  rec.answer('reports', {});
+  await openAccount();
+  expect(screen.getByRole('header', { name: 'Laporkan akun' })).toBeTruthy();
+  expect(screen.getAllByRole('radio')).toHaveLength(6);
+  await fireEvent.press(radio('Spam atau penipuan'));
+
+  await submit();
+
+  expect(screen.getByText(THANKS)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Blokir/ })).toBeNull();
+  expect(rec.calls).toEqual([
+    lookup,
+    {
+      table: 'reports',
+      ops: [['insert', { target_kind: 'profile', target_id: ID, reason: 'spam' }]],
+    },
+  ]);
+});
+
+// The name comes from the server, not from the forged "author" route parameter.
+it('names the reported account with @username', async () => {
+  rec.answer('profile_card', card);
+
+  await openAccount();
+
+  expect(screen.getByText('@raka.run')).toBeTruthy();
+  expect(screen.queryByText(/korban/)).toBeNull();
+  expect(screen.getAllByRole('radio')).toHaveLength(6);
+  expect(rec.calls).toEqual([lookup]);
+});
+
+it('offers nothing to send until the account name is loaded', async () => {
+  await open({ ...valid, kind: 'profile' });
+
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Kirim laporan' })).toBeNull();
+  await act(async () => {});
+});
+
+it('says the account is not found, with no way to send', async () => {
+  rec.answer('profile_card', { data: null });
+
+  await openAccount();
+
+  expect(screen.getByText('Profil tidak ditemukan.')).toBeTruthy();
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Kirim laporan' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Coba lagi' })).toBeNull();
+  await fireEvent.press(button('Tutup'));
+  expect(router.back).toHaveBeenCalled();
+});
+
+it('shows a network error for the account name, then loads it on retry', async () => {
+  rec.answer('profile_card', { error: { message: 'offline' }, status: 0 }, card);
+
+  await openAccount();
+
+  expect(screen.getByText('Profil belum bisa dimuat.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Kirim laporan' })).toBeNull();
+  await fireEvent.press(button('Coba lagi'));
+  await act(async () => {});
+  expect(screen.getByText('@raka.run')).toBeTruthy();
+  expect(screen.queryByText('Profil belum bisa dimuat.')).toBeNull();
+  expect(screen.getAllByRole('radio')).toHaveLength(6);
+  expect(rec.calls).toEqual([lookup, lookup]);
 });

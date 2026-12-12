@@ -150,7 +150,7 @@ export function toLabels(value: unknown): AccountLabelKind[] {
   return (['coach', 'partner'] as const).filter((kind) => names.includes(kind));
 }
 
-async function toPosts(userId: string, rows: Row[]): Promise<Post[]> {
+export async function toPosts(userId: string, rows: Row[]): Promise<Post[]> {
   const urls = await signMedia(
     'media',
     rows.flatMap((row) => [row.media_path, row.thumb_path]),

@@ -163,6 +163,8 @@ type PostCardProps = {
   onFollowChange?: (authorId: string, following: boolean) => void;
   // Enables the report and block menu on other people's threads.
   onBlocked?: (authorId: string) => void;
+  // Turns the author name into a button, only on a card that does not open the thread itself.
+  onAuthorPress?: () => void;
 };
 
 export function PostCard({
@@ -171,6 +173,7 @@ export function PostCard({
   onLikeChange,
   onFollowChange,
   onBlocked,
+  onAuthorPress,
 }: PostCardProps) {
   const block = useBlock((authorId) => onBlocked?.(authorId));
   const { authorUsername: author, authorLabels, text, media, likedByMe, likeCount } = post;
@@ -228,6 +231,11 @@ export function PostCard({
 
   // A playable video sits next to the card's Pressable, not inside it, so TalkBack reaches its button.
   const playable = media?.kind === 'video' && media.uri !== null && isTrustedMediaUri(media.uri);
+  const name = (
+    <Text numberOfLines={2} style={styles.username}>
+      {author}
+    </Text>
+  );
   const content = (
     <>
       <View
@@ -238,9 +246,18 @@ export function PostCard({
       >
         <Avatar name={author} size={44} />
         <View style={styles.author}>
-          <Text numberOfLines={2} style={styles.username}>
-            {author}
-          </Text>
+          {onAuthorPress && !onOpen ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Buka profil ${author}`}
+              onPress={onAuthorPress}
+              style={({ pressed }) => [styles.authorButton, pressed && styles.pressed]}
+            >
+              {name}
+            </Pressable>
+          ) : (
+            name
+          )}
           <View style={styles.meta}>
             <AccountLabels labels={authorLabels} />
             <Text style={styles.age} accessibilityLabel={age.spoken}>
@@ -352,6 +369,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   author: { flex: 1, gap: space.xs },
+  // Bottom aligned, so the taller touch target stays next to the line under the name.
+  authorButton: {
+    minHeight: 44,
+    minWidth: 44,
+    alignSelf: 'flex-start',
+    justifyContent: 'flex-end',
+  },
   username: { ...typography.label, fontWeight: '700', color: colors.text },
   meta: {
     flexDirection: 'row',

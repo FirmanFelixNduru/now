@@ -1,4 +1,4 @@
-// F1-3 acceptance criterion 11: "Keluar" on Profil (section 5.2).
+// F1-3 acceptance criterion 11: "Keluar" (section 5.2), in Settings since F5-1 (criterion 14).
 import { act, fireEvent, renderRouter, screen } from 'expo-router/testing-library';
 import { Alert, StyleSheet, type AlertButton } from 'react-native';
 
@@ -6,14 +6,18 @@ import AppLayout from '../../app/(app)/_layout';
 import TabsLayout from '../../app/(app)/(tabs)/_layout';
 import Beranda from '../../app/(app)/(tabs)/index';
 import Profile from '../../app/(app)/(tabs)/profile';
+import Settings from '../../app/(app)/settings';
 import RootLayout from '../../app/_layout';
 import Login from '../../app/login';
 import { fake } from '../helpers/fakeSupabase';
+
+jest.mock('../../src/features/profile/data', () => jest.requireActual('../helpers/fakeProfile'));
 
 const routes = {
   _layout: RootLayout,
   login: Login,
   '(app)/_layout': AppLayout,
+  '(app)/settings': Settings,
   '(app)/(tabs)/_layout': TabsLayout,
   '(app)/(tabs)/index': Beranda,
   '(app)/(tabs)/profile': Profile,
@@ -28,7 +32,7 @@ beforeEach(async () => {
     fake.reset();
     fake.emit('SIGNED_IN', { user: { id: 'user-a' } });
   });
-  await renderRouter(routes, { initialUrl: '/profile' });
+  await renderRouter(routes, { initialUrl: '/settings' });
 }, 30_000);
 
 afterEach(async () => {
@@ -50,12 +54,12 @@ async function ask() {
   return buttons;
 }
 
-it('asks first and stays on Profil for "Batal"', async () => {
+it('asks first and stays on Pengaturan for "Batal"', async () => {
   const [cancel] = await ask();
 
   await act(async () => cancel.onPress?.());
 
-  expect(screen).toHavePathname('/profile');
+  expect(screen).toHavePathname('/settings');
   expect(fake.callsTo('signOut')).toEqual([]);
 });
 

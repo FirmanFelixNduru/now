@@ -13,7 +13,7 @@ import { confirmUnblock } from '../../src/features/safety/menu';
 import { colors, pressedOpacity, space, typography } from '../../src/theme';
 
 // A direct deep link has no history to go back to.
-const back = () => (router.canGoBack() ? router.back() : router.replace('/profile'));
+const back = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
 
 export default function BlockedScreen() {
   return (

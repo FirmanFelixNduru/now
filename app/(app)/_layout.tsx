@@ -14,6 +14,8 @@ export default function AppLayout() {
       <Stack.Screen name="messages/[username]" />
       <Stack.Screen name="report" options={{ presentation: 'modal' }} />
       <Stack.Screen name="blocked" />
+      <Stack.Screen name="edit-profile" />
+      <Stack.Screen name="settings" />
       <Stack.Screen name="post/[id]" />
       <Stack.Screen name="user/[username]" />
       <Stack.Screen name="story/[username]" options={{ presentation: 'fullScreenModal' }} />

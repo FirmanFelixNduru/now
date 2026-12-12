@@ -183,7 +183,7 @@ select is(
     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prosecdef
       and has_function_privilege('authenticated', p.oid, 'execute')),
   array['blocked_between', 'has_blocked', 'hidden_reportable', 'is_username_available', 'media_referenced', 'received_reportable',
-    'save_onboarding'],
+    'save_onboarding', 'update_profile'],
   '3: definer functions executable by authenticated are exactly the expected list');
 select ok(p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=""'],
   '3: ' || p.proname || ' is definer, stable, with empty search_path')
@@ -277,7 +277,7 @@ select throws_ok($$ select pg_temp.report('post', pg_temp.id(1), 'other') $$, '2
 select throws_ok($$ select pg_temp.report('reply', pg_temp.id(201)) $$, '23505', null, '10: second report of the reply');
 select throws_ok($$ select pg_temp.report('story', pg_temp.id(101)) $$, '23505', null, '10: second report of the story');
 select throws_ok($$ select pg_temp.report('post', pg_temp.id(2), 'boring') $$, '23514', null, '10: unknown reason');
-select throws_ok($$ select pg_temp.report('profile', pg_temp.id(2)) $$, '23514', null, '10: unknown kind (approved: 23514)');
+select throws_ok($$ select pg_temp.report('account', pg_temp.id(2)) $$, '23514', null, '10: unknown kind (approved: 23514)');
 select throws_ok($$ select pg_temp.report(null, pg_temp.id(2)) $$, '42501', null, '10: null kind');
 select throws_ok($$ select pg_temp.report('post', null) $$, '42501', null, '10: null target id');
 select throws_ok($$ select pg_temp.report('post', pg_temp.id(2), null) $$, '23502', null, '10: null reason');

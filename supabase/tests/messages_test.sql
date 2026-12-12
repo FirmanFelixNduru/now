@@ -471,7 +471,7 @@ select is(
     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prosecdef
       and has_function_privilege('authenticated', p.oid, 'execute')),
   array['blocked_between', 'has_blocked', 'hidden_reportable', 'is_username_available', 'media_referenced', 'received_reportable',
-    'save_onboarding'],
+    'save_onboarding', 'update_profile'],
   '11: definer functions executable by authenticated are exactly the expected list');
 select is((select array_agg(p.proname::text order by p.proname) from pg_proc p
     where p.oid in ('public.mark_dm_read(uuid,timestamptz)'::regprocedure, 'public.dm_unread_count()'::regprocedure)

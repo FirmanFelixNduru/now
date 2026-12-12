@@ -4,7 +4,9 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, StyleSheet, type AlertButton } from 'react-native';
 
 import UserScreen from '../../app/(app)/user/[username]';
+import * as profileData from '../../src/features/profile/data';
 import * as safety from '../../src/features/safety/data';
+import * as profiles from '../helpers/fakeProfile';
 import * as data from '../../src/features/search/data';
 import * as search from '../helpers/fakeSearch';
 import { fake } from '../helpers/fakeSupabase';
@@ -12,6 +14,7 @@ import { fake } from '../helpers/fakeSupabase';
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn() },
   useLocalSearchParams: jest.fn(),
+  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
   Redirect: ({ href }: { href: string }) =>
     require('react').createElement(require('react-native').Text, null, `redirect:${href}`),
 }));
@@ -21,6 +24,10 @@ jest.mock('../../src/features/community/data', () =>
 jest.mock('../../src/features/safety/data', () => {
   const actual = jest.requireActual('../helpers/fakeSafety');
   return { ...actual, blockUser: jest.fn(), unblockUser: jest.fn() };
+});
+jest.mock('../../src/features/profile/data', () => {
+  const actual = jest.requireActual('../helpers/fakeProfile');
+  return { ...actual, fetchProfilePosts: jest.fn(actual.fetchProfilePosts) };
 });
 jest.mock('../../src/features/search/data', () => {
   const actual = jest.requireActual('../helpers/fakeSearch');
@@ -40,6 +47,9 @@ let alert: jest.SpyInstance;
 beforeEach(() => {
   fake.reset();
   search.resetSearch();
+  profiles.reset();
+  jest.mocked(profileData.fetchProfilePosts).mockClear();
+  jest.mocked(router.push).mockReset();
   fake.emit('SIGNED_IN', { user: { id: `profile-${++account}` } });
   load.mockReset().mockImplementation(search.fetchProfile);
   block.mockReset().mockImplementation(realSafety.blockUser);
@@ -126,7 +136,8 @@ it('shows name, username, label, bio, sports and both actions', async () => {
   expect(screen.getByText('Raka Pratama')).toBeTruthy();
   // Header and body.
   expect(screen.getAllByText(/^@\s*raka\.run$/)).toHaveLength(2);
-  expect(screen.getByText('Coach')).toBeTruthy();
+  // The header, then one label on each of the three threads.
+  expect(screen.getAllByText('Coach')).toHaveLength(4);
   expect(screen.getByText('Pelatih lari 10K.')).toBeTruthy();
   expect(screen.getByText(/^Olahraga favorit:\s*Lari$/)).toBeTruthy();
   expect(button('Ikuti raka.run')).toBeTruthy();
@@ -161,11 +172,12 @@ it('follows and unfollows', async () => {
   expect((await search.fetchProfile('raka.run')).profile?.following).toBe(false);
 });
 
-it('offers block and cancel, and blocks only after the second confirmation', async () => {
+it('offers report, block and cancel, and blocks only after the second confirmation', async () => {
   await open();
 
   await press('Opsi profil raka.run');
   expect(alert).toHaveBeenLastCalledWith('raka.run', undefined, [
+    expect.objectContaining({ text: 'Laporkan akun' }),
     expect.objectContaining({ text: 'Blokir raka.run' }),
     { text: 'Batal', style: 'cancel' },
   ]);
@@ -245,4 +257,87 @@ it('goes back, or to Search without history', async () => {
   await press('Kembali');
 
   expect(router.replace).toHaveBeenCalledWith('/search');
+});
+
+// F5-1 criterion 15.
+it('shows the achievements and the threads of the account, without follower counts', async () => {
+  await open();
+
+  expect(screen.getByRole('header', { name: 'Pencapaian' })).toBeTruthy();
+  expect(screen.getByText('Jakarta Marathon 2024 Finisher')).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Utas' })).toBeTruthy();
+  expect(screen.getAllByText(/^Latihan hari ke-/).map((node) => node.props.children)).toEqual([
+    'Latihan hari ke-3',
+    'Latihan hari ke-2',
+    'Latihan hari ke-1',
+  ]);
+  expect(screen.queryByText(/pengikut/)).toBeNull();
+  // The cards open the thread; they carry no follow or options button of their own.
+  expect(queryButton(/^Buka profil /)).toBeNull();
+  expect(screen.getAllByRole('button', { name: /^(Ikuti|Opsi) / })).toHaveLength(2);
+});
+
+it('pages the threads of the account, 20 and then the rest', async () => {
+  const all = Array.from({ length: 25 }, (_, index) => ({
+    id: `p${index}`,
+    authorId: 'user-raka.run',
+    authorUsername: 'raka.run',
+    authorLabels: [],
+    text: `Utas nomor ${index}`,
+    media: null,
+    createdAt: new Date(Date.UTC(2026, 0, 1) - index * 1000).toISOString(),
+    likeCount: 0,
+    likedByMe: false,
+    followingAuthor: false,
+    replyCount: 0,
+  }));
+  const posts = jest.mocked(profileData.fetchProfilePosts);
+  const cursor = { createdAt: all[19]!.createdAt, id: 'p19' };
+  posts
+    .mockResolvedValueOnce({ posts: all.slice(0, 20), next: cursor, error: null })
+    .mockResolvedValueOnce({ posts: all.slice(20), next: null, error: null });
+  await open();
+
+  await fireEvent(screen.getByText('Utas nomor 0'), 'endReached');
+  await settle();
+  await fireEvent(screen.getByText('Utas nomor 0'), 'endReached');
+  await settle();
+
+  expect(posts.mock.calls).toEqual([
+    ['user-raka.run', null],
+    ['user-raka.run', cursor],
+  ]);
+});
+
+it('reports the account from its options', async () => {
+  await open();
+
+  await press('Opsi profil raka.run');
+  await choose('Laporkan akun');
+
+  expect(router.push).toHaveBeenCalledWith('/report?kind=profile&id=user-raka.run');
+  expect(block).not.toHaveBeenCalled();
+});
+
+it('keeps report in the blocked state and loads no achievements or threads', async () => {
+  await open('tono.futsal');
+
+  expect(screen.getByText(BLOCKED)).toBeTruthy();
+  expect(screen.queryByText('Pencapaian')).toBeNull();
+  expect(screen.queryByRole('header', { name: 'Utas' })).toBeNull();
+  expect(profileData.fetchProfilePosts).not.toHaveBeenCalled();
+  await press('Laporkan akun');
+
+  expect(router.push).toHaveBeenCalledWith('/report?kind=profile&id=user-tono.futsal');
+});
+
+it('shows retry when the achievements cannot be loaded', async () => {
+  // The profile itself loads; the next profile request is the achievements one.
+  profiles.failNext();
+  await open();
+  expect(screen.getByText('Profil belum bisa dimuat.')).toBeTruthy();
+
+  await press('Coba lagi');
+
+  expect(screen.getByText('Jakarta Marathon 2024 Finisher')).toBeTruthy();
 });
