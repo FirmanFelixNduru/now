@@ -33,6 +33,9 @@ const storage = {
 export const supabase = createClient(url, key, {
   // Covers database, auth and Storage requests.
   global: { fetch: fetchWithTimeout },
+  // postgrest-js retries a failed read three more times by default, which turned the 15 s limit into
+  // more than a minute before the error showed. Screens have their own "Coba lagi".
+  db: { retry: false },
   auth: {
     storage,
     persistSession: true,

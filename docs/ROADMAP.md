@@ -22,9 +22,11 @@
   - Keterbatasan: feed hanya memuat 50 utas terbaru tanpa paginasi; utas yang lebih lama tidak bisa dilihat.
   - Catatan uji: skrip cek API meninggalkan utas akun `qa.*` di database lokal sehingga utas demo dan lama tidak terlihat. Cek API berikutnya harus membersihkan data buatannya sendiri di akhir (hanya akun yang ia buat) atau memakai database terpisah.
 
+- [ ] F3-5 Pesan pribadi (DM) antara dua akun: teks, foto, video (dikerjakan sebelum F5)
+
 ## F4 — Search
 - [x] F4-1 Pilihan profil dan cari nama
-  - Temuan uji HP, belum diperbaiki: saat server tidak menjawab, pesan gagal muat baru muncul setelah sekitar 74 detik (dugaan: baca dicoba ulang otomatis, masing-masing 15 detik), padahal batas yang dimaksud 15 detik.
+  - Temuan uji HP (pesan gagal muat baru muncul setelah 74 detik) sudah diperbaiki: percobaan ulang otomatis dimatikan. Keterbatasan yang tersisa: bila sesi login sudah kedaluwarsa dan server diam, pesan bisa baru muncul sekitar 45 detik.
 
 ## F5 — Profil
 - [ ] F5-1 Bio, olahraga favorit, pencapaian, utas sendiri, settings
