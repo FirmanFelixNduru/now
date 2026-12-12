@@ -72,11 +72,19 @@ export const supabase = {
   ...auth,
   from: (table: string) => builder(table),
   // Recorded as table "rpc:<name>" with one op ['rpc', args?]; queue with answer('rpc:<name>', ...).
+  // A following .single() adds the op ['single'] and resolves with the same response.
   rpc: (name: string, ...args: unknown[]) => {
     const table = `rpc:${name}`;
-    calls.push({ table, ops: [['rpc', ...args]] });
+    const ops: Op[] = [['rpc', ...args]];
+    calls.push({ table, ops });
     events.push(table);
-    return Promise.resolve({ data: null, error: null, status: 200, ...queue[table]?.shift() });
+    const result = Promise.resolve({ data: null, error: null, status: 200, ...queue[table]?.shift() });
+    return Object.assign(result, {
+      single: () => {
+        ops.push(['single']);
+        return result;
+      },
+    });
   },
   storage: {
     from: (bucket: string) => {

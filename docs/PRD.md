@@ -111,8 +111,10 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 - Risiko yang diterima: akun yang diblokir bisa membaca lagi nama dan bio pemblokir dengan memblokir balik (hanya bila
   sudah tahu id-nya), dan bisa menduga sebuah akun ada lewat cek ketersediaan username.
 - Instruktur di Beranda tetap data dummy; teks sertifikasinya diputuskan nanti.
-- Streak (usulan): jumlah hari berturut-turut dengan minimal satu posting olahraga atau
-  satu sesi exercise.
+- Streak: jumlah hari berturut-turut dengan minimal satu utas atau story milik sendiri (story tetap dihitung setelah
+  kedaluwarsa). Hari berganti pukul 00.00 WIB untuk semua akun. Bila hari ini belum ada, yang tampil hitungan sampai
+  kemarin dengan pengingat. Hanya tampil di profil sendiri sebagai satu kartu sederhana. Sesi exercise ikut dihitung
+  setelah data smartwatch asli tersedia (F7); data dummy tidak dihitung.
 
 ## Nanti (di luar versi pertama)
 Program terstruktur gratis/berbayar (pre-marathon, pre-competition), coaching 1-on-1 berbayar,

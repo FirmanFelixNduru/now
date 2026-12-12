@@ -24,6 +24,7 @@ const DRAFT: data.ProfileDraft = {
   achievements: ['  Finisher  ', '', '   ', 'Juara'],
 };
 const recorded = () => rec.calls.map((call) => [call.table, ...call.ops]);
+const STREAK = { days: 6, active_today: false };
 const titlesQuery = (id: string) => [
   'achievements',
   ['select', 'title'],
@@ -65,7 +66,13 @@ it('exports the limits of 3.1', () => {
 });
 
 describe('fetchOwnProfile', () => {
-  it('reads the card, the achievements and both counts of the own account', async () => {
+  const answerOthers = () => {
+    rec.answer('profile_card', { data: CARD });
+    rec.answer('achievements', { data: [] });
+  };
+
+  it('reads the card, the achievements, both counts and the streak of the own account', async () => {
+    rec.answer('rpc:my_streak', { data: STREAK });
     rec.answer('profile_card', { data: CARD });
     rec.answer('achievements', { data: [{ title: 'Finisher' }, { title: 7 }, { title: null }] });
     rec.answer('follows', { count: 12 }, { count: 30 });
@@ -83,9 +90,12 @@ describe('fetchOwnProfile', () => {
         achievements: ['Finisher'],
         followers: 12,
         following: 30,
+        streak: { days: 6, activeToday: false },
       },
     });
+    // rpc() is recorded when called, the table queries when awaited.
     expect(recorded()).toEqual([
+      ['rpc:my_streak', ['rpc'], ['single']],
       ['profile_card', ['select', COLUMNS], ['eq', 'id', ME], ['maybeSingle']],
       titlesQuery(ME),
       countQuery('followee_id'),
@@ -94,6 +104,7 @@ describe('fetchOwnProfile', () => {
   });
 
   it.each(['profile_card', 'achievements', 'follows'])('is "network" when %s fails', async (table) => {
+    rec.answer('rpc:my_streak', { data: STREAK });
     rec.answer(table, { error: { code: 'XX000' }, status: 500 });
     if (table !== 'profile_card') rec.answer('profile_card', { data: CARD });
     if (table !== 'achievements') rec.answer('achievements', { data: [] });
@@ -102,7 +113,37 @@ describe('fetchOwnProfile', () => {
   });
 
   it('is "network" without a profile row', async () => {
+    rec.answer('rpc:my_streak', { data: STREAK });
     rec.answer('achievements', { data: [] });
+
+    expect(await data.fetchOwnProfile()).toEqual({ profile: null, error: 'network' });
+  });
+
+  it.each([
+    { days: 0, active_today: false },
+    { days: 1, active_today: true },
+  ])('maps the streak %p', async (streak) => {
+    answerOthers();
+    rec.answer('rpc:my_streak', { data: streak });
+
+    const { profile } = await data.fetchOwnProfile();
+
+    expect(profile?.streak).toEqual({ days: streak.days, activeToday: streak.active_today });
+  });
+
+  it.each([
+    ['negative days', { data: { days: -1, active_today: false } }],
+    ['fractional days', { data: { days: 1.5, active_today: false } }],
+    ['text days', { data: { days: '6', active_today: false } }],
+    ['no days', { data: { active_today: false } }],
+    ['a text active_today', { data: { days: 6, active_today: 'false' } }],
+    ['a null active_today', { data: { days: 6, active_today: null } }],
+    ['a null row', { data: null }],
+    ['an RPC error', { error: { code: '42501' }, status: 403 }],
+    ['an RPC error beside a valid row', { data: STREAK, error: { code: 'XX000' }, status: 500 }],
+  ])('is "network" with %s from my_streak', async (_name, response) => {
+    answerOthers();
+    rec.answer('rpc:my_streak', response);
 
     expect(await data.fetchOwnProfile()).toEqual({ profile: null, error: 'network' });
   });

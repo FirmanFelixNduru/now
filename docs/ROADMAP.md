@@ -34,7 +34,8 @@
 - [x] F5-1 Bio, olahraga favorit, pencapaian, utas sendiri, settings
   - Keputusan owner: akun yang diblokir membaca nama dan bio lagi dengan memblokir balik, dan menduga lewat cek username, diterima sebagai risiko; pemblokir melapor lewat "Laporkan akun" di profil yang ia blokir.
   - Untuk F8-1: salinan bukti laporan akun (`reports.snapshot`) tidak ikut terhapus saat akun terlapor dihapus.
-- [ ] F5-2 Streak
+- [x] F5-2 Streak
+  - Untuk F7-2: perluas `my_streak` dengan sesi exercise. Untuk F8-1: pembersihan story kedaluwarsa hanya boleh menghapus berkas medianya, bukan barisnya (dipakai menghitung streak).
 - [ ] F5-3 Kartu smartwatch dengan data dummy
 
 ## F6 — Notifikasi asli

@@ -12,11 +12,13 @@ export const ACHIEVEMENTS_MAX = 10;
 export const PROFILE_POSTS_PAGE = 20;
 
 export type PostCursor = { createdAt: string; id: string };
+export type Streak = { days: number; activeToday: boolean };
 // `following` is the count here, not the "do I follow" flag of UserProfile.
 export type OwnProfile = Omit<UserProfile, 'following'> & {
   achievements: string[];
   followers: number;
   following: number;
+  streak: Streak;
 };
 export type ProfileDraft = {
   displayName: string;
@@ -36,6 +38,12 @@ const toTitles = (rows: unknown[]): string[] =>
 const countFollows = (column: 'follower_id' | 'followee_id', userId: string) =>
   supabase.from('follows').select('*', { count: 'exact', head: true }).eq(column, userId);
 
+function toStreak(row: unknown): Streak | null {
+  const { days, active_today: activeToday } = (row ?? {}) as Row;
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < 0) return null;
+  return typeof activeToday === 'boolean' ? { days, activeToday } : null;
+}
+
 export async function fetchOwnProfile(): Promise<{
   profile: OwnProfile | null;
   error: 'network' | null;
@@ -43,21 +51,25 @@ export async function fetchOwnProfile(): Promise<{
   const failed = { profile: null, error: 'network' as const };
   const userId = currentUserId();
   if (userId === null) return failed;
-  const [card, achievements, followers, following] = await Promise.all([
+  const [card, achievements, followers, following, streakRow] = await Promise.all([
     supabase.from('profile_card').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle(),
     readAchievements(userId),
     countFollows('followee_id', userId),
     countFollows('follower_id', userId),
+    // The server counts the days, so no date or time zone math happens here.
+    supabase.rpc('my_streak').single(),
   ]);
   if (card.error || achievements.error || followers.error || following.error) return failed;
   const [profile] = card.data ? toProfiles([card.data]) : [];
-  if (!profile || !Array.isArray(achievements.data)) return failed;
+  const streak = toStreak(streakRow.data);
+  if (streakRow.error || !streak || !profile || !Array.isArray(achievements.data)) return failed;
   return {
     profile: {
       ...profile,
       achievements: toTitles(achievements.data),
       followers: followers.count ?? 0,
       following: following.count ?? 0,
+      streak,
     },
     error: null,
   };

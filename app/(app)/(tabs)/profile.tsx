@@ -9,6 +9,7 @@ import { Button } from '../../../src/components/ui/Button';
 import { fetchOwnProfile } from '../../../src/features/profile/data';
 import { ProfileHeader } from '../../../src/features/profile/ProfileHeader';
 import { ProfilePostList } from '../../../src/features/profile/ProfilePostList';
+import { StreakCard } from '../../../src/features/profile/StreakCard';
 import { decorative, Failed, Loading } from '../../../src/features/search/parts';
 import { colors, pressedOpacity, space, typography } from '../../../src/theme';
 
@@ -75,6 +76,7 @@ export default function ProfileScreen() {
               variant="secondary"
               onPress={() => router.push('/edit-profile')}
             />
+            <StreakCard streak={profile.streak} />
             <Text accessibilityRole="header" style={styles.section}>
               Utasmu
             </Text>

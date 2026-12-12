@@ -64,6 +64,7 @@ function currentState() {
         achievements: ['JRF Marathon 2025 Finisher', 'Bali Half Marathon 2024'],
         followers: 12,
         following: 30,
+        streak: { days: 6, activeToday: false },
       },
       posts: new Map([
         [session, textPosts(session, 'rina.run', [], 25)],

@@ -33,6 +33,9 @@ ke Supabase.
 - Pesan pribadi: `messages` (pengirim dan waktu diisi server, tidak bisa diubah, kunci klien unik per pengirim agar
   kirim ulang tidak ganda), `dm_reads` (penanda baca pribadi), view `dm_threads`, fungsi `mark_dm_read` dan
   `dm_unread_count`. Pesan baru dicek berkala (5 detik) di percakapan yang terbuka, bukan Realtime
+- Streak: tidak disimpan. RPC `my_streak` (definer, tanpa parameter, hanya baris milik pemanggil) menghitung hari WIB
+  berturut-turut dari `posts` dan `stories`, termasuk story kedaluwarsa. Baris story tidak boleh dihapus oleh
+  pembersihan otomatis; exercise (`health_daily`) ditambahkan di F7.
 - `notifications`, `notification_settings`, `push_tokens`
 - `health_daily` (steps, kalori terbakar, menit exercise)
 
