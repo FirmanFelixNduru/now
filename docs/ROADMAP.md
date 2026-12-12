@@ -36,7 +36,7 @@
   - Untuk F8-1: salinan bukti laporan akun (`reports.snapshot`) tidak ikut terhapus saat akun terlapor dihapus.
 - [x] F5-2 Streak
   - Untuk F7-2: perluas `my_streak` dengan sesi exercise. Untuk F8-1: pembersihan story kedaluwarsa hanya boleh menghapus berkas medianya, bukan barisnya (dipakai menghitung streak).
-- [ ] F5-3 Kartu smartwatch dengan data dummy
+- [x] F5-3 Kartu smartwatch dengan data dummy
 
 ## F6 — Notifikasi asli
 - [ ] F6-1 Sambungkan notifikasi Beranda: like, follow, balasan

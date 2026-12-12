@@ -54,6 +54,12 @@ async function open() {
   await render(<ProfileScreen />);
   await settle();
 }
+// Visible strings in render order.
+type Node = { children: (Node | string)[] | null } | string;
+const strings = (node: Node): string[] =>
+  typeof node === 'string' ? [node] : (node.children ?? []).flatMap(strings);
+const visibleTexts = () => strings(screen.toJSON() as unknown as Node);
+
 async function focus() {
   await act(async () => mockFocus.forEach((effect) => effect()));
 }
@@ -83,11 +89,7 @@ it.each([
 it('places the card after "Edit profil" and before "Utasmu"', async () => {
   await open();
 
-  // Visible strings in render order.
-  type Node = { children: (Node | string)[] | null } | string;
-  const strings = (node: Node): string[] =>
-    typeof node === 'string' ? [node] : (node.children ?? []).flatMap(strings);
-  const texts = strings(screen.toJSON() as unknown as Node);
+  const texts = visibleTexts();
   const positions = ['Edit profil', 'Streak', 'Utasmu'].map((text) => texts.indexOf(text));
   expect(positions[0]).toBeGreaterThan(-1);
   expect(positions[1]).toBeGreaterThan(positions[0]!);
@@ -159,4 +161,40 @@ it('leaves no console call, dummy value or time zone in app/ and src/', () => {
       /console\.|DUMMY_STREAK|Asia\/Jakarta/.test(readFileSync(`${root}/${file}`, 'utf8')),
     ),
   ).toEqual([]);
+});
+
+// F5-3: the sample health card sits under the streak card and only on the own profile.
+// A Sunday, so the seven bars run from Monday to today.
+const SUNDAY = new Date('2026-12-13T12:00:00').getTime();
+const HEALTH =
+  'Aktivitas hari ini. Langkah 6.240, Kalori (kkal) 320, Exercise (menit) 35. ' +
+  'Langkah 7 hari terakhir: Senin 4.120, Selasa 7.850, Rabu 5.300, Kamis 9.010, Jumat 3.480, ' +
+  'Sabtu 8.200, hari ini 6.240. Data contoh. Smartwatch belum terhubung.';
+
+it('shows the health card, marked as sample data, between the streak and "Utasmu"', async () => {
+  const day = jest.spyOn(Date.prototype, 'getDay').mockReturnValue(new Date(SUNDAY).getDay());
+  await open();
+
+  expect(screen.getByLabelText(HEALTH).props.onPress).toBeUndefined();
+  for (const text of ['6.240', '320', '35', 'Data contoh. Smartwatch belum terhubung.']) {
+    expect(screen.getByText(text)).toBeTruthy();
+  }
+  for (const text of ['Langkah 7 hari terakhir', '4,1rb', '9,0rb', '6,2rb', 'Sen', 'Min']) {
+    expect(screen.getByText(text)).toBeTruthy();
+  }
+  day.mockRestore();
+
+  const texts = visibleTexts();
+  const positions = ['Streak', 'Aktivitas hari ini', 'Utasmu'].map((text) => texts.indexOf(text));
+  expect(positions[0]).toBeGreaterThan(-1);
+  expect(positions[1]).toBeGreaterThan(positions[0]!);
+  expect(positions[2]).toBeGreaterThan(positions[1]!);
+});
+
+it("shows no health card on another account's profile", async () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({ username: 'raka.run' });
+  await render(<UserScreen />);
+  await settle();
+
+  expect(screen.queryByText('Aktivitas hari ini')).toBeNull();
 });

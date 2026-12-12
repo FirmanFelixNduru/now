@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../../src/components/ui/Button';
+import { HealthCard } from '../../../src/features/health/HealthCard';
 import { fetchOwnProfile } from '../../../src/features/profile/data';
 import { ProfileHeader } from '../../../src/features/profile/ProfileHeader';
 import { ProfilePostList } from '../../../src/features/profile/ProfilePostList';
@@ -77,6 +78,7 @@ export default function ProfileScreen() {
               onPress={() => router.push('/edit-profile')}
             />
             <StreakCard streak={profile.streak} />
+            <HealthCard />
             <Text accessibilityRole="header" style={styles.section}>
               Utasmu
             </Text>
