@@ -2,6 +2,7 @@
 
 ## Stack
 - **Mobile:** Expo (React Native) + TypeScript, Expo Router, TanStack Query, Zustand
+  (keduanya belum dipakai: data dibaca lewat lapisan data per fitur dengan pola store modul dan muat ulang saat fokus)
 - **Backend:** Supabase (Postgres, Auth, Storage, Realtime, Edge Functions)
 - **Tes:** Jest + React Native Testing Library; pgTAP untuk RLS
 - **Admin (versi pertama):** Supabase Studio, tanpa dashboard khusus
@@ -17,8 +18,11 @@ ke Supabase.
 - `user_sports`, `user_goals`, `user_topics`, `achievements`
 - `account_labels` (coach, partner), `certifications`
 - `follows`, `blocks`, `reports`
-- `posts`, `post_media`, `likes`, `replies`
-- `stories` (dengan `expires_at`)
+- `posts`, `likes`, `replies`: satu media per utas langsung di kolom `posts` (`media_kind`, `media_path`,
+  `thumb_path` pratinjau video, ukuran, durasi); tabel `post_media` tidak dibuat. Jumlah suka/balasan dihitung server.
+- `stories` (dengan `expires_at`, kolom media yang sama), `story_views`, `story_replies` (balasan privat ke
+  pembuat story; `recipient_id` diisi trigger)
+- Fungsi internal ada di skema `private` (tidak diekspos API), mis. `private.blocked_between` (diisi di F3-4)
 - `notifications`, `notification_settings`, `push_tokens`
 - `health_daily` (steps, kalori terbakar, menit exercise)
 
@@ -42,6 +46,9 @@ ke Supabase.
 - Rentang usia, wellness goals, dan notifikasi hanya bisa dibaca pemiliknya.
 - Berkas sertifikat disimpan di bucket privat.
 - Batasi ukuran dan jenis berkas unggahan.
+- Media utas dan story di bucket privat `media`, path `<uid>/...`, dibaca lewat signed URL 1 jam; foto JPEG
+  maksimal 1440 px, video MP4/MOV maksimal 50 MiB. Lokasi (EXIF/GPS, kotak metadata video) dibuang di HP
+  sebelum unggah; batas: telemetri GPS di dalam data video (kamera aksi, drone) belum terdeteksi.
 
 ## Nanti: pembayaran
 Berlaku saat program berbayar dan coaching dikerjakan.

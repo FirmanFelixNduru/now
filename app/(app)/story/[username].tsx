@@ -22,12 +22,14 @@ import { Avatar } from '../../../src/components/ui/Avatar';
 import { Button } from '../../../src/components/ui/Button';
 import {
   fetchStories,
+  isTrustedMediaUri,
   markStorySeen,
-  OWN_USERNAME,
   sendStoryReply,
   type StoryGroup,
 } from '../../../src/features/community/data';
-import { MediaView } from '../../../src/features/community/PostCard';
+import { currentUserId } from '../../../src/features/auth/session';
+import { MediaView, mediaRatio } from '../../../src/features/community/PostCard';
+import { StoryVideo } from '../../../src/features/community/StoryVideo';
 import { TEXT_MAX, validateReply } from '../../../src/features/community/validation';
 import { formatAge } from '../../../src/features/notifications/format';
 import { colors, pressedOpacity, radius, space, typography } from '../../../src/theme';
@@ -115,6 +117,8 @@ function Viewer({ group }: { group: StoryGroup }) {
   const [sentId, setSentId] = useState<string | null>(null);
   // The ref blocks a second send that arrives before the sending state has rendered.
   const pending = useRef(false);
+  // The space left for photo or video, measured so that media never overflows it.
+  const [stage, setStage] = useState<{ width: number; height: number } | null>(null);
 
   useEffect(() => {
     // A failure only affects the tile edge, so it stays silent.
@@ -179,8 +183,16 @@ function Viewer({ group }: { group: StoryGroup }) {
       />
     </>
   );
-  // A playable video is drawn above the tap zones, so its controls never turn a page.
-  const onTop = media?.kind === 'video' && media.uri !== null;
+  // Full width, or the full height when that would not fit.
+  const fit = (ratio: number) => {
+    if (!stage) return undefined;
+    const width = Math.min(stage.width, stage.height * ratio);
+    return { width, height: width / ratio };
+  };
+  const videoUri =
+    media?.kind === 'video' && media.uri !== null && isTrustedMediaUri(media.uri)
+      ? media.uri
+      : null;
 
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.flex}>
@@ -220,22 +232,49 @@ function Viewer({ group }: { group: StoryGroup }) {
       </View>
       {/* The key starts every story at the top. With the keyboard open, a tap here only closes it
           (the default keyboardShouldPersistTaps), so typing never changes the story by accident. */}
-      <ScrollView key={story.id} contentContainerStyle={styles.body}>
-        <View style={styles.stage}>
-          {onTop && zones}
-          {media ? (
-            <MediaView media={media} author={author} />
+      <ScrollView key={story.id} contentContainerStyle={media ? styles.mediaBody : styles.body}>
+        <View
+          style={[styles.stage, media && styles.mediaStage]}
+          onLayout={({ nativeEvent: { layout } }) =>
+            setStage({ width: layout.width, height: layout.height })
+          }
+        >
+          {media?.kind === 'video' && videoUri !== null ? (
+            <StoryVideo
+              key={story.id}
+              uri={videoUri}
+              thumbnailUri={media.thumbnailUri}
+              ratio={mediaRatio(media)}
+              fit={fit}
+              label={`video dari ${author}`}
+            >
+              {zones}
+            </StoryVideo>
           ) : (
-            <View style={styles.textCard}>
-              <Text style={styles.cardText}>{text}</Text>
-            </View>
+            <>
+              {media ? (
+                <MediaView
+                  media={media}
+                  author={author}
+                  box={media.kind === 'photo' ? fit(mediaRatio(media) ?? 1) : undefined}
+                />
+              ) : (
+                <View style={styles.textCard}>
+                  <Text style={styles.cardText}>{text}</Text>
+                </View>
+              )}
+              {zones}
+            </>
           )}
-          {!onTop && zones}
         </View>
-        {media && text !== '' && <Text style={styles.caption}>{text}</Text>}
+        {media && text !== '' && (
+          <ScrollView style={styles.captionScroll}>
+            <Text style={styles.caption}>{text}</Text>
+          </ScrollView>
+        )}
       </ScrollView>
       {/* Below the scroll area, so the tap zones never cover the reply box. */}
-      {author !== OWN_USERNAME && (
+      {group.authorId !== currentUserId() && (
         <View style={styles.reply}>
           {problem === 'too_long' && (
             <Text accessibilityLiveRegion="polite" style={styles.note}>
@@ -329,6 +368,10 @@ const styles = StyleSheet.create({
   pressed: { opacity: pressedOpacity },
   body: { flexGrow: 1, padding: space.xl, gap: space.md },
   stage: { flexGrow: 1, justifyContent: 'center' },
+  // Media stories fill the screen width and never scroll; only a long caption does.
+  mediaBody: { flex: 1, paddingVertical: space.md, gap: space.md },
+  mediaStage: { flex: 1, minHeight: '50%', alignItems: 'center', overflow: 'hidden' },
+  captionScroll: { flexGrow: 0, flexShrink: 1 },
   textCard: {
     flexGrow: 1,
     justifyContent: 'center',
@@ -345,7 +388,7 @@ const styles = StyleSheet.create({
     width: '33.3%',
   },
   next: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '66.7%' },
-  caption: { ...typography.body, color: colors.onPrimary },
+  caption: { ...typography.body, color: colors.onPrimary, paddingHorizontal: space.xl },
   // A very long draft shrinks to the screen and scrolls inside the input.
   reply: {
     flexShrink: 1,

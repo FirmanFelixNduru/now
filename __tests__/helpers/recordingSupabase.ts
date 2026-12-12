@@ -1,0 +1,77 @@
+// Recording stand-in for src/lib/supabase, used by the real community data layer tests (F3-3).
+// Auth comes from fakeSupabase; tables and Storage record every call and answer from queues.
+import { supabase as auth } from './fakeSupabase';
+
+type Response = { data?: unknown; error?: unknown; status?: number };
+type Op = [string, ...unknown[]];
+export type Call = { table: string; ops: Op[] };
+
+export const BASE = 'http://127.0.0.1:54321';
+export const calls: Call[] = [];
+// Ordered log of side effects: "insert:posts", "upload", "remove", "sign".
+export const events: string[] = [];
+export const buckets: string[] = [];
+const queue: Record<string, Response[]> = {};
+
+export const storage = {
+  upload: jest.fn(),
+  createSignedUrls: jest.fn(),
+  remove: jest.fn(),
+};
+
+export const signedUrl = (path: string) => `${BASE}/storage/v1/object/sign/media/${path}?token=t`;
+
+export function reset() {
+  calls.length = 0;
+  events.length = 0;
+  buckets.length = 0;
+  for (const key of Object.keys(queue)) delete queue[key];
+  storage.upload.mockReset().mockImplementation(async () => {
+    events.push('upload');
+    return { data: {}, error: null };
+  });
+  storage.createSignedUrls.mockReset().mockImplementation(async (paths: string[]) => {
+    events.push('sign');
+    return { data: paths.map((path) => ({ path, signedUrl: signedUrl(path), error: null })), error: null };
+  });
+  storage.remove.mockReset().mockImplementation(async () => {
+    events.push('remove');
+    return { data: [], error: null };
+  });
+}
+
+// The next query on `table` resolves with this response.
+export const answer = (table: string, ...responses: Response[]) => {
+  (queue[table] ??= []).push(...responses);
+};
+
+function builder(table: string) {
+  const ops: Op[] = [];
+  const chain: Record<string, unknown> = {
+    then(ok: (value: unknown) => unknown, no: (reason: unknown) => unknown) {
+      calls.push({ table, ops });
+      events.push(`${ops[0]?.[0]}:${table}`);
+      const next = queue[table]?.shift() ?? {};
+      return Promise.resolve({ data: null, error: null, status: 200, ...next }).then(ok, no);
+    },
+  };
+  for (const name of ['select', 'insert', 'delete', 'eq', 'order', 'limit', 'maybeSingle', 'single']) {
+    chain[name] = (...args: unknown[]) => {
+      ops.push([name, ...args]);
+      return chain;
+    };
+  }
+  return chain;
+}
+
+export const supabase = {
+  ...auth,
+  from: (table: string) => builder(table),
+  storage: {
+    from: (bucket: string) => {
+      buckets.push(bucket);
+      return storage;
+    },
+  },
+};
+export { fake } from './fakeSupabase';

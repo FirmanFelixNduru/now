@@ -13,11 +13,11 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('../../src/features/community/data', () => {
-  const actual = jest.requireActual('../../src/features/community/data');
+  const actual = jest.requireActual('../helpers/fakeCommunity');
   return { ...actual, fetchFeed: jest.fn(), setLiked: jest.fn() };
 });
 
-const actual = jest.requireActual<typeof data>('../../src/features/community/data');
+const actual = jest.requireActual<typeof data>('../helpers/fakeCommunity');
 const fetchFeed = jest.mocked(data.fetchFeed);
 const setLiked = jest.mocked(data.setLiked);
 const press = (name: string) => fireEvent.press(screen.getByRole('button', { name }));

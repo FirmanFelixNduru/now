@@ -159,6 +159,14 @@ function Thread({ postId }: { postId: string }) {
             <PostCard
               post={post}
               onLikeChange={(next) => setResult((current) => current && { ...current, post: next })}
+              onFollowChange={(_authorId, following) =>
+                setResult(
+                  (current) =>
+                    current?.post
+                      ? { ...current, post: { ...current.post, followingAuthor: following } }
+                      : current,
+                )
+              }
             />
           </View>
         }

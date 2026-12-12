@@ -4,6 +4,8 @@ import { createClient } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { AppState } from 'react-native';
 
+import { fetchWithTimeout } from './fetchWithTimeout';
+
 // Dot access is required: Expo only inlines EXPO_PUBLIC_* values written this way.
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -29,6 +31,8 @@ const storage = {
 };
 
 export const supabase = createClient(url, key, {
+  // Covers database, auth and Storage requests.
+  global: { fetch: fetchWithTimeout },
   auth: {
     storage,
     persistSession: true,

@@ -12,20 +12,33 @@ import * as data from '../../src/features/community/data';
 import { pickMedia } from '../../src/features/community/pickMedia';
 import { fake } from '../helpers/fakeSupabase';
 
-jest.mock('../../src/features/community/pickMedia', () => ({ pickMedia: jest.fn() }));
+jest.mock('../../src/features/community/pickMedia', () => ({
+  pickMedia: jest.fn(),
+}));
 jest.mock('../../src/features/community/data', () => {
-  const actual = jest.requireActual('../../src/features/community/data');
-  return { ...actual, createPost: jest.fn(), createStory: jest.fn() };
+  const actual = jest.requireActual('../helpers/fakeCommunity');
+  return {
+    ...actual,
+    createPost: jest.fn(),
+    createStory: jest.fn(),
+    fetchOwnUsername: jest.fn(),
+  };
 });
 
-const actual = jest.requireActual<typeof data>('../../src/features/community/data');
+const actual = jest.requireActual<typeof data>('../helpers/fakeCommunity');
 const createPost = jest.mocked(data.createPost);
 const createStory = jest.mocked(data.createStory);
+const ownName = jest.mocked(data.fetchOwnUsername);
 const pick = jest.mocked(pickMedia);
 const button = (name: string) => screen.getByRole('button', { name });
 const press = (name: string) => fireEvent.press(button(name));
 const type = (text: string) => fireEvent.changeText(screen.getByLabelText('Isi utas'), text);
-const photo = { kind: 'photo', uri: 'file:///a.jpg', width: 40, height: 30 } as const;
+const photo = {
+  kind: 'photo',
+  uri: 'file:///a.jpg',
+  width: 40,
+  height: 30,
+} as const;
 
 let account = 0;
 let alert: jest.SpyInstance;
@@ -35,6 +48,7 @@ beforeEach(() => {
   fake.emit('SIGNED_IN', { user: { id: `new-${++account}` } });
   createPost.mockReset().mockImplementation(actual.createPost);
   createStory.mockReset().mockImplementation(actual.createStory);
+  ownName.mockReset().mockImplementation(actual.fetchOwnUsername);
   pick.mockReset().mockResolvedValue({ media: photo, error: null });
   alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
@@ -101,7 +115,10 @@ it('previews, removes and sends a photo without text', async () => {
   await press('Kirim');
   expect(screen).toHavePathname('/community');
   expect(alert).not.toHaveBeenCalled();
-  expect((await actual.fetchFeed()).posts[0]).toMatchObject({ text: '', media: photo });
+  expect((await actual.fetchFeed()).posts[0]).toMatchObject({
+    text: '',
+    media: photo,
+  });
 });
 
 it('alerts when the gallery cannot open', async () => {
@@ -244,4 +261,22 @@ describe('story mode', () => {
     expect(alert).toHaveBeenCalledWith('Story', 'Belum bisa dikirim. Coba lagi.');
     expect(story().props.value).toBe('Draf');
   });
+});
+
+// F3-3 criterion 21: the header name comes from fetchOwnUsername.
+it('shows the username from fetchOwnUsername in the header, and none when it fails', async () => {
+  ownName.mockResolvedValue({ username: 'budi.test', error: null });
+  await open();
+  await act(async () => {});
+  expect(screen.getByText('budi.test')).toBeTruthy();
+  expect(screen.queryByText('dina.run')).toBeNull();
+});
+
+it('shows no username when fetchOwnUsername fails', async () => {
+  ownName.mockResolvedValue({ username: null, error: 'network' });
+  await open();
+  await act(async () => {});
+  expect(ownName).toHaveBeenCalled();
+  expect(screen.queryByText('dina.run')).toBeNull();
+  expect(screen.getByText('Utas baru')).toBeTruthy();
 });

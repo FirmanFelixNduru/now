@@ -1,23 +1,35 @@
-// Community data layer. Contract: docs/contracts/F3-1.md, section 3.1.
-// Never log: post text, usernames and media URIs are personal data.
+// Community data layer on local Supabase. Contract: docs/contracts/F3-3.md, section 5.
+// Never log: post text, usernames, paths and media URLs are personal data.
 import type { AccountLabelKind } from '../../components/ui/AccountLabels';
+import { supabase } from '../../lib/supabase';
 import { currentUserId } from '../auth/session';
+import { uploadMedia, type StoredMedia } from './upload';
 import { validatePost, validateReply } from './validation';
 
 export type PostMedia =
   | { kind: 'photo'; uri: string | null; width: number; height: number }
-  | { kind: 'video'; uri: string | null; durationMs: number | null };
-// uri null = seeded dummy media without a file (shown as a grey placeholder).
+  | {
+      kind: 'video';
+      uri: string | null;
+      durationMs: number | null;
+      thumbnailUri: string | null;
+      // Display size; missing or null for videos stored before sizes were recorded.
+      width?: number | null;
+      height?: number | null;
+    };
+// uri/thumbnailUri: local file:// (draft) or a signed Storage URL; null = unavailable (grey tile).
 export type Post = {
   id: string;
+  authorId: string;
   authorUsername: string;
-  authorLabels: AccountLabelKind[]; // display-only dummy flags; admin-only in F3-4
+  authorLabels: AccountLabelKind[]; // always [] until F3-4
   text: string; // trimmed; may be '' when media is set
   media: PostMedia | null;
   createdAt: string; // ISO 8601
   likeCount: number;
   likedByMe: boolean;
-  replyCount: number; // always equals the number of stored replies
+  followingAuthor: boolean;
+  replyCount: number;
 };
 export type Reply = {
   id: string;
@@ -28,17 +40,18 @@ export type Reply = {
   createdAt: string;
 };
 export type CommunityError = 'network' | 'not_found' | 'invalid';
-// Stories. Contract: docs/contracts/F3-2.md, section 3.
 export type Story = {
   id: string;
+  authorId: string;
   authorUsername: string;
-  authorLabels: AccountLabelKind[]; // display-only dummy flags; admin-only in F3-4
-  text: string; // trimmed; '' allowed only with media
+  authorLabels: AccountLabelKind[];
+  text: string;
   media: PostMedia | null;
   createdAt: string; // ISO 8601; expires 24 h later
   seenByMe: boolean;
 };
 export type StoryGroup = {
+  authorId: string;
   authorUsername: string;
   authorLabels: AccountLabelKind[];
   stories: Story[];
@@ -46,322 +59,374 @@ export type StoryGroup = {
 };
 export const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 
-export const OWN_USERNAME = 'dina.run';
+// Only local drafts and this project's signed URLs may reach Image or VideoPlayer.
+export function isTrustedMediaUri(uri: string): boolean {
+  const base = process.env.EXPO_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '');
+  return (
+    uri.startsWith('file://') ||
+    (!!base && uri.startsWith(`${base}/storage/v1/object/sign/media/`))
+  );
+}
 
-type State = {
-  userId: string;
-  posts: Post[];
-  replies: Reply[];
-  stories: Story[];
-  created: number;
-};
+type Row = Record<string, unknown>;
+type Failure = { code?: string } | null;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const str = (value: unknown) => (typeof value === 'string' ? value : '');
+const num = (value: unknown) => (typeof value === 'number' ? value : 0);
 
-// shortcut: in-memory dummy posts per account; F3-3 replaces this with posts, likes, replies and Storage.
-function dummyState(userId: string): State {
+function mapError(error: NonNullable<Failure>, status: number): CommunityError {
+  if (status === 0) return 'network';
+  if (error.code === '23514' || error.code === '22001') return 'invalid';
+  if (['42501', '23503', '23502', 'PGRST116'].includes(error.code ?? '')) return 'not_found';
+  return 'network';
+}
+
+// Module state is tied to the account; another account never sees it.
+const URL_TTL_S = 3600;
+const URL_REFRESH_MS = 10 * 60_000;
+let scopeUser: string | null = null;
+const urlCache = new Map<string, { url: string; expiresAt: number }>();
+let ownName: string | null = null;
+function scope(userId: string) {
+  if (scopeUser === userId) return;
+  scopeUser = userId;
+  urlCache.clear();
+  ownName = null;
+}
+
+// One createSignedUrls call per result; a failed item simply has no URL.
+async function sign(userId: string, paths: unknown[]): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+  const missing: string[] = [];
   const now = Date.now();
-  const minutesAgo = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
-  const reply = (
-    id: string,
-    postId: string,
-    authorUsername: string,
-    text: string,
-    minutes: number,
-    authorLabels: AccountLabelKind[] = [],
-  ): Reply => ({
-    id,
-    postId,
-    authorUsername,
-    authorLabels,
-    text,
-    createdAt: minutesAgo(minutes),
-  });
-
-  const story = (
-    id: string,
-    authorUsername: string,
-    text: string,
-    hours: number,
-    media: PostMedia | null = null,
-    authorLabels: AccountLabelKind[] = [],
-    seenByMe = false,
-  ): Story => ({
-    id,
-    authorUsername,
-    authorLabels,
-    text,
-    media,
-    createdAt: minutesAgo(hours * 60),
-    seenByMe,
-  });
-
-  return {
-    userId,
-    created: 0,
-    // shortcut: in-memory dummy stories per account, expiry filtered on read; the Supabase phase replaces this with stories and story_views.
-    // Oldest first per author.
-    stories: [
-      story(
-        's1',
-        'raka.run',
-        'Latihan interval pagi ini bareng tim. Siap buat race bulan depan.',
-        3,
-        { kind: 'photo', uri: null, width: 318, height: 140 },
-        ['coach', 'partner'],
-      ),
-      story('s2', 'raka.run', 'Pendinginan 10 menit, jangan dilewat.', 1, null, [
-        'coach',
-        'partner',
-      ]),
-      story('s3', 'sari.yoga', 'Matras baru, semangat baru.', 5, null, ['partner'], true),
-      story('s4', 'bima.lift', '', 10, { kind: 'video', uri: null, durationMs: 15_000 }),
-      story('s6', 'maya.swim', 'Story kemarin.', 25),
-      story('s5', 'maya.swim', 'Renang 1 km pagi ini.', 20),
-    ],
-    // Newest first.
-    posts: [
-      {
-        id: 'p1',
-        authorUsername: 'raka.run',
-        authorLabels: ['coach', 'partner'],
-        text: 'Program minggu ini untuk persiapan 10K: 3 kali lari santai, 1 kali interval. Jangan lupa istirahat.',
-        media: { kind: 'photo', uri: null, width: 318, height: 140 },
-        createdAt: minutesAgo(120),
-        likeCount: 48,
-        likedByMe: false,
-        replyCount: 2,
-      },
-      {
-        id: 'p2',
-        authorUsername: OWN_USERNAME,
-        authorLabels: [],
-        text: 'Lari pagi 5 km selesai. Hari ke-12 tanpa putus!',
-        media: null,
-        createdAt: minutesAgo(240),
-        likeCount: 23,
-        likedByMe: false,
-        replyCount: 2,
-      },
-      {
-        id: 'p3',
-        authorUsername: 'sari.yoga',
-        authorLabels: ['partner'],
-        text: 'Sesi yoga sore, fokus mobilitas pinggul.',
-        media: { kind: 'video', uri: null, durationMs: 32_000 },
-        createdAt: minutesAgo(26 * 60),
-        likeCount: 12,
-        likedByMe: true,
-        replyCount: 0,
-      },
-    ],
-    // Oldest first.
-    replies: [
-      reply('r1', 'p1', 'sari.yoga', 'Siap, mulai Senin!', 90),
-      reply('r2', 'p1', 'maya.swim', 'Interval berapa menit?', 60),
-      reply('r3', 'p2', 'bima.lift', 'Pace-nya stabil, mantap!', 60),
-      reply('r4', 'p2', 'raka.run', 'Besok recovery run saja ya.', 30, ['coach']),
-    ],
-  };
+  for (const path of new Set(paths)) {
+    if (typeof path !== 'string' || path === '') continue;
+    const hit = urlCache.get(path);
+    if (hit && hit.expiresAt - now >= URL_REFRESH_MS) urls.set(path, hit.url);
+    else missing.push(path);
+  }
+  if (missing.length === 0) return urls;
+  const { data } = await supabase.storage.from('media').createSignedUrls(missing, URL_TTL_S);
+  for (const item of data ?? []) {
+    if (item.error || !item.path || !item.signedUrl) continue;
+    urls.set(item.path, item.signedUrl);
+    if (scopeUser === userId) {
+      urlCache.set(item.path, { url: item.signedUrl, expiresAt: now + URL_TTL_S * 1000 });
+    }
+  }
+  return urls;
 }
 
-let state: State | null = null;
+function toMedia(row: Row, urls: Map<string, string>): PostMedia | null {
+  const uri = urls.get(str(row.media_path)) ?? null;
+  if (row.media_kind === 'photo') {
+    return { kind: 'photo', uri, width: num(row.media_width), height: num(row.media_height) };
+  }
+  if (row.media_kind === 'video') {
+    return {
+      kind: 'video',
+      uri,
+      durationMs: typeof row.media_duration_ms === 'number' ? row.media_duration_ms : null,
+      thumbnailUri: urls.get(str(row.thumb_path)) ?? null,
+      width: num(row.media_width) || null,
+      height: num(row.media_height) || null,
+    };
+  }
+  return null;
+}
 
-// null without a session. Another account never sees the previous account's state.
-function currentState(): State | null {
+async function toPosts(userId: string, rows: Row[]): Promise<Post[]> {
+  const urls = await sign(userId, rows.flatMap((row) => [row.media_path, row.thumb_path]));
+  return rows.map((row) => ({
+    id: str(row.id),
+    authorId: str(row.author_id),
+    authorUsername: str(row.author_username),
+    authorLabels: [],
+    text: str(row.text),
+    media: toMedia(row, urls),
+    createdAt: str(row.created_at),
+    likeCount: num(row.like_count),
+    likedByMe: row.liked_by_me === true,
+    followingAuthor: row.following_author === true,
+    replyCount: num(row.reply_count),
+  }));
+}
+
+async function toStories(userId: string, rows: Row[]): Promise<Story[]> {
+  const urls = await sign(userId, rows.flatMap((row) => [row.media_path, row.thumb_path]));
+  return rows.map((row) => ({
+    id: str(row.id),
+    authorId: str(row.author_id),
+    authorUsername: str(row.author_username),
+    authorLabels: [],
+    text: str(row.text),
+    media: toMedia(row, urls),
+    createdAt: str(row.created_at),
+    seenByMe: row.seen_by_me === true,
+  }));
+}
+
+// The embedded profile can arrive as an object or a one-item array.
+const embeddedUsername = (value: unknown) => {
+  const profile = Array.isArray(value) ? value[0] : value;
+  return str((profile as Row | null | undefined)?.username);
+};
+const toReply = (row: Row): Reply => ({
+  id: str(row.id),
+  postId: str(row.post_id),
+  authorUsername: embeddedUsername(row.author),
+  authorLabels: [],
+  text: str(row.text),
+  createdAt: str(row.created_at),
+});
+const REPLY_COLUMNS = 'id, post_id, text, created_at, author:profiles!author_id(username)';
+
+export async function fetchFeed(): Promise<{ posts: Post[]; error: 'network' | null }> {
   const userId = currentUserId();
-  if (userId === null) return null;
-  if (state?.userId !== userId) state = dummyState(userId);
-  return state;
+  if (userId === null) return { posts: [], error: 'network' };
+  scope(userId);
+  const { data, error } = await supabase
+    .from('post_list')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(50);
+  if (error || !Array.isArray(data)) return { posts: [], error: 'network' };
+  return { posts: await toPosts(userId, data as Row[]), error: null };
 }
 
-const copyPost = (post: Post): Post => ({
-  ...post,
-  authorLabels: [...post.authorLabels],
-  media: post.media && { ...post.media },
-});
-const copyReply = (reply: Reply): Reply => ({
-  ...reply,
-  authorLabels: [...reply.authorLabels],
-});
-
-export function fetchFeed(): Promise<{
-  posts: Post[];
-  error: 'network' | null;
-}> {
-  const store = currentState();
-  if (!store) return Promise.resolve({ posts: [], error: 'network' });
-  return Promise.resolve({ posts: store.posts.map(copyPost), error: null });
+async function readPost(userId: string, id: string) {
+  const { data, error, status } = await supabase
+    .from('post_list')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) return { post: null, error: mapError(error, status) };
+  if (!data) return { post: null, error: 'not_found' as const };
+  const [post] = await toPosts(userId, [data as Row]);
+  return { post: post ?? null, error: null };
 }
 
-export function fetchPost(postId: string): Promise<{
+export async function fetchPost(postId: string): Promise<{
   post: Post | null;
   replies: Reply[];
   error: CommunityError | null;
 }> {
-  const store = currentState();
-  const post = store?.posts.find(({ id }) => id === postId);
-  if (!store || !post) {
-    return Promise.resolve({
-      post: null,
-      replies: [],
-      error: store ? 'not_found' : 'network',
-    });
+  const userId = currentUserId();
+  if (userId === null) return { post: null, replies: [], error: 'network' };
+  if (!UUID.test(postId)) return { post: null, replies: [], error: 'not_found' };
+  scope(userId);
+  const found = await readPost(userId, postId);
+  if (!found.post) return { post: null, replies: [], error: found.error ?? 'not_found' };
+  const { data, error, status } = await supabase
+    .from('replies')
+    .select(REPLY_COLUMNS)
+    .eq('post_id', postId)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(200);
+  if (error || !Array.isArray(data)) {
+    return { post: null, replies: [], error: error ? mapError(error, status) : 'network' };
   }
-  const replies = store.replies.filter((reply) => reply.postId === postId).map(copyReply);
-  return Promise.resolve({ post: copyPost(post), replies, error: null });
+  return { post: found.post, replies: (data as Row[]).map(toReply), error: null };
 }
 
-export function setLiked(
+export async function setLiked(
   postId: string,
   liked: boolean,
 ): Promise<{ post: Post | null; error: CommunityError | null }> {
-  const store = currentState();
-  const post = store?.posts.find(({ id }) => id === postId);
-  if (!post)
-    return Promise.resolve({
-      post: null,
-      error: store ? 'not_found' : 'network',
-    });
-  if (post.likedByMe !== liked) {
-    post.likedByMe = liked;
-    post.likeCount += liked ? 1 : -1;
-  }
-  return Promise.resolve({ post: copyPost(post), error: null });
+  const userId = currentUserId();
+  if (userId === null) return { post: null, error: 'network' };
+  scope(userId);
+  const { error, status } = liked
+    ? await supabase.from('likes').insert({ post_id: postId })
+    : await supabase.from('likes').delete().eq('post_id', postId);
+  // 23505: already liked, which is the state the caller asked for.
+  if (error && error.code !== '23505') return { post: null, error: mapError(error, status) };
+  return readPost(userId, postId);
 }
 
-export function createPost(input: {
+// Uploads first, inserts second; a failed insert removes the files it uploaded.
+async function createItem(
+  table: 'posts' | 'stories',
+  view: 'post_list' | 'story_list',
+  input: { text: string; media: PostMedia | null },
+): Promise<{ row: Row | null; userId: string; error: CommunityError | null }> {
+  const userId = currentUserId();
+  if (userId === null) return { row: null, userId: '', error: 'network' };
+  if (validatePost(input)) return { row: null, userId, error: 'invalid' };
+  scope(userId);
+  let stored: StoredMedia | null = null;
+  if (input.media) {
+    const uploaded = await uploadMedia(input.media);
+    if (!uploaded.stored) return { row: null, userId, error: uploaded.error ?? 'network' };
+    stored = uploaded.stored;
+  }
+  const inserted = await supabase
+    .from(table)
+    .insert({
+      text: input.text.trim(),
+      media_kind: stored?.kind ?? null,
+      media_path: stored?.path ?? null,
+      thumb_path: stored?.thumbPath ?? null,
+      media_width: stored?.width ?? null,
+      media_height: stored?.height ?? null,
+      media_duration_ms: stored?.durationMs ?? null,
+    })
+    .select('id')
+    .single();
+  const id = inserted.data ? str((inserted.data as Row).id) : '';
+  if (inserted.error || !id) {
+    if (stored) {
+      const orphans = [stored.path, stored.thumbPath].filter((path): path is string => !!path);
+      await supabase.storage.from('media').remove(orphans).catch(() => null);
+    }
+    const error = inserted.error ? mapError(inserted.error, inserted.status) : 'network';
+    return { row: null, userId, error };
+  }
+  const { data } = await supabase.from(view).select('*').eq('id', id).maybeSingle();
+  return data
+    ? { row: data as Row, userId, error: null }
+    : { row: null, userId, error: 'network' };
+}
+
+export async function createPost(input: {
   text: string;
   media: PostMedia | null;
 }): Promise<{ post: Post | null; error: CommunityError | null }> {
-  const store = currentState();
-  if (!store) return Promise.resolve({ post: null, error: 'network' });
-  if (validatePost(input)) return Promise.resolve({ post: null, error: 'invalid' });
-  const post: Post = {
-    id: `local-${++store.created}`,
-    authorUsername: OWN_USERNAME,
-    authorLabels: [],
-    text: input.text.trim(),
-    media: input.media && { ...input.media },
-    createdAt: new Date().toISOString(),
-    likeCount: 0,
-    likedByMe: false,
-    replyCount: 0,
-  };
-  store.posts.unshift(post);
-  return Promise.resolve({ post: copyPost(post), error: null });
+  const { row, userId, error } = await createItem('posts', 'post_list', input);
+  if (!row) return { post: null, error };
+  return { post: (await toPosts(userId, [row]))[0] ?? null, error: null };
 }
 
-export function createReply(
+export async function createReply(
   postId: string,
   text: string,
 ): Promise<{ reply: Reply | null; error: CommunityError | null }> {
-  const store = currentState();
-  const post = store?.posts.find(({ id }) => id === postId);
-  if (!store || !post) {
-    return Promise.resolve({
-      reply: null,
-      error: store ? 'not_found' : 'network',
-    });
-  }
-  if (validateReply(text)) return Promise.resolve({ reply: null, error: 'invalid' });
-  const reply: Reply = {
-    id: `local-${++store.created}`,
-    postId,
-    authorUsername: OWN_USERNAME,
-    authorLabels: [],
-    text: text.trim(),
-    createdAt: new Date().toISOString(),
-  };
-  store.replies.push(reply);
-  post.replyCount += 1;
-  return Promise.resolve({ reply: copyReply(reply), error: null });
+  const userId = currentUserId();
+  if (userId === null) return { reply: null, error: 'network' };
+  if (validateReply(text)) return { reply: null, error: 'invalid' };
+  const { data, error, status } = await supabase
+    .from('replies')
+    .insert({ post_id: postId, text: text.trim() })
+    .select(REPLY_COLUMNS)
+    .single();
+  if (error) return { reply: null, error: mapError(error, status) };
+  if (!data) return { reply: null, error: 'network' };
+  return { reply: toReply(data as Row), error: null };
 }
 
-const copyStory = (story: Story): Story => ({
-  ...story,
-  authorLabels: [...story.authorLabels],
-  media: story.media && { ...story.media },
-});
-
-const isActive = (story: Story) => Date.now() < Date.parse(story.createdAt) + STORY_TTL_MS;
-
 // Own group first, then unseen, then seen; the newest story decides the order inside each.
-function storyGroups(store: State): StoryGroup[] {
+function groupStories(userId: string, stories: Story[]): StoryGroup[] {
   const byAuthor = new Map<string, Story[]>();
-  // Stored oldest first, and new stories are appended.
-  for (const story of store.stories.filter(isActive)) {
-    byAuthor.set(story.authorUsername, [
-      ...(byAuthor.get(story.authorUsername) ?? []),
-      copyStory(story),
-    ]);
+  for (const story of stories) {
+    byAuthor.set(story.authorId, [...(byAuthor.get(story.authorId) ?? []), story]);
   }
   const rank = (group: StoryGroup) =>
-    group.authorUsername === OWN_USERNAME ? 0 : group.hasUnseen ? 1 : 2;
+    group.authorId === userId ? 0 : group.hasUnseen ? 1 : 2;
   const latest = (group: StoryGroup) =>
     Math.max(...group.stories.map((story) => Date.parse(story.createdAt)));
-  return Array.from(byAuthor, ([authorUsername, stories]) => ({
-    authorUsername,
-    authorLabels: [...(stories[0]?.authorLabels ?? [])],
-    stories,
-    hasUnseen: stories.some((story) => !story.seenByMe),
+  return Array.from(byAuthor, ([authorId, items]) => ({
+    authorId,
+    authorUsername: items[0]?.authorUsername ?? '',
+    authorLabels: [],
+    stories: items,
+    hasUnseen: items.some((story) => !story.seenByMe),
   })).sort((a, b) => rank(a) - rank(b) || latest(b) - latest(a));
 }
 
-export function fetchStoryGroups(): Promise<{
+export async function fetchStoryGroups(): Promise<{
   groups: StoryGroup[];
   error: 'network' | null;
 }> {
-  const store = currentState();
-  if (!store) return Promise.resolve({ groups: [], error: 'network' });
-  return Promise.resolve({ groups: storyGroups(store), error: null });
+  const userId = currentUserId();
+  if (userId === null) return { groups: [], error: 'network' };
+  scope(userId);
+  const { data, error } = await supabase
+    .from('story_list')
+    .select('*')
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(500);
+  if (error || !Array.isArray(data)) return { groups: [], error: 'network' };
+  return { groups: groupStories(userId, await toStories(userId, data as Row[])), error: null };
 }
 
-export function fetchStories(
+export async function fetchStories(
   authorUsername: string,
 ): Promise<{ group: StoryGroup | null; error: CommunityError | null }> {
-  const store = currentState();
-  if (!store) return Promise.resolve({ group: null, error: 'network' });
-  const group = storyGroups(store).find((item) => item.authorUsername === authorUsername) ?? null;
-  return Promise.resolve({ group, error: group ? null : 'not_found' });
+  const userId = currentUserId();
+  if (userId === null) return { group: null, error: 'network' };
+  scope(userId);
+  const { data, error, status } = await supabase
+    .from('story_list')
+    .select('*')
+    .eq('author_username', authorUsername)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true });
+  if (error || !Array.isArray(data)) {
+    return { group: null, error: error ? mapError(error, status) : 'network' };
+  }
+  const group = groupStories(userId, await toStories(userId, data as Row[]))[0] ?? null;
+  return { group, error: group ? null : 'not_found' };
 }
 
-export function markStorySeen(storyId: string): Promise<{ error: CommunityError | null }> {
-  const store = currentState();
-  if (!store) return Promise.resolve({ error: 'network' });
-  const story = store.stories.find((item) => item.id === storyId && isActive(item));
-  if (!story) return Promise.resolve({ error: 'not_found' });
-  story.seenByMe = true;
-  return Promise.resolve({ error: null });
+export async function markStorySeen(storyId: string): Promise<{ error: CommunityError | null }> {
+  if (currentUserId() === null) return { error: 'network' };
+  const { error, status } = await supabase.from('story_views').insert({ story_id: storyId });
+  if (error && error.code !== '23505') return { error: mapError(error, status) };
+  return { error: null };
 }
 
-// Only the author would receive a reply, so the dummy checks it and stores nothing.
-export function sendStoryReply(
+export async function sendStoryReply(
   storyId: string,
   text: string,
 ): Promise<{ error: CommunityError | null }> {
-  const store = currentState();
-  if (!store) return Promise.resolve({ error: 'network' });
-  const story = store.stories.find((item) => item.id === storyId && isActive(item));
-  if (!story) return Promise.resolve({ error: 'not_found' });
-  const invalid = story.authorUsername === OWN_USERNAME || validateReply(text) !== null;
-  return Promise.resolve({ error: invalid ? 'invalid' : null });
+  if (currentUserId() === null) return { error: 'network' };
+  if (validateReply(text)) return { error: 'invalid' };
+  const { error, status } = await supabase
+    .from('story_replies')
+    .insert({ story_id: storyId, text: text.trim() });
+  return { error: error ? mapError(error, status) : null };
 }
 
-export function createStory(input: {
+export async function createStory(input: {
   text: string;
   media: PostMedia | null;
 }): Promise<{ story: Story | null; error: CommunityError | null }> {
-  const store = currentState();
-  if (!store) return Promise.resolve({ story: null, error: 'network' });
-  if (validatePost(input)) return Promise.resolve({ story: null, error: 'invalid' });
-  const story: Story = {
-    id: `local-${++store.created}`,
-    authorUsername: OWN_USERNAME,
-    authorLabels: [],
-    text: input.text.trim(),
-    media: input.media && { ...input.media },
-    createdAt: new Date().toISOString(),
-    seenByMe: true,
-  };
-  store.stories.push(story);
-  return Promise.resolve({ story: copyStory(story), error: null });
+  const { row, userId, error } = await createItem('stories', 'story_list', input);
+  if (!row) return { story: null, error };
+  return { story: (await toStories(userId, [row]))[0] ?? null, error: null };
+}
+
+export async function fetchOwnUsername(): Promise<{
+  username: string | null;
+  error: 'network' | null;
+}> {
+  const userId = currentUserId();
+  if (userId === null) return { username: null, error: 'network' };
+  scope(userId);
+  if (ownName) return { username: ownName, error: null };
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('username')
+    .eq('id', userId)
+    .maybeSingle();
+  const username = data ? str((data as Row).username) : '';
+  if (error || !username) return { username: null, error: 'network' };
+  if (scopeUser === userId) ownName = username;
+  return { username, error: null };
+}
+
+export async function setFollowingAuthor(
+  authorId: string,
+  following: boolean,
+): Promise<{ error: CommunityError | null }> {
+  const userId = currentUserId();
+  if (userId === null) return { error: 'network' };
+  const { error, status } = following
+    ? await supabase.from('follows').insert({ followee_id: authorId })
+    : await supabase.from('follows').delete().eq('follower_id', userId).eq('followee_id', authorId);
+  if (error && error.code !== '23505') return { error: mapError(error, status) };
+  return { error: null };
 }

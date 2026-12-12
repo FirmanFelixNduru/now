@@ -172,7 +172,7 @@ select lives_ok($$ select pg_temp.mk(repeat('b', 30), 'Valid Name') $$,
 -- Badminton exception (contract 3.2)
 select lives_ok(format('select pg_temp.mk(%L, %L)', u, 'Valid Name'),
   'badminton: username accepted: ' || u)
-from unnest(array['badminton.jkt', 'badminton', 'bad.minton_1']) as u;
+from unnest(array['badminton.sby', 'badminton.pgtap', 'bad.minton_1']) as u;
 
 select lives_ok(format('select pg_temp.mk(%L, %L)', 'bm.name' || i, n),
   'badminton: display name accepted: ' || n)

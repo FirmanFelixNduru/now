@@ -51,6 +51,12 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
   dan bukan fitur chat.
 - Semua pengguna bisa posting life update olahraga dan berbagi program.
 - Like, balas, follow.
+- Feed berisi semua utas dari semua akun, terbaru dulu. Story yang tampil adalah semua story aktif.
+- Follow hanya terlihat oleh kedua pihak; jumlah dan daftar pengikut diputuskan di F5-1.
+- Batas media: foto JPEG maksimal 1440 px; video MP4/MOV maksimal 50 MB, tanpa batas durasi. Lokasi dibuang di HP
+  sebelum unggah.
+- Belum ada hapus utas, balasan, atau story sendiri; moderasi lewat Studio.
+- Balasan story baru terbaca oleh pembuatnya setelah notifikasi tersedia (F6-1).
 
 ### 5. Search
 - Hanya mencari nama dan membuka profil, mirip Threads.

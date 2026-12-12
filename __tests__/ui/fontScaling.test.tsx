@@ -31,6 +31,7 @@ import {
 import { cardGradients } from '../../src/theme';
 import { fake } from '../helpers/fakeSupabase';
 
+jest.mock('../../src/features/community/data', () => jest.requireActual('../helpers/fakeCommunity'));
 jest.mock('@expo/vector-icons/Ionicons', () => {
   const { createElement } = require('react');
   const { View } = require('react-native');

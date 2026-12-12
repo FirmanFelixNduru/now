@@ -28,6 +28,11 @@ sebagai `layout-reference/vibemove.png`.
 ## Navigasi bawah
 Beranda · Community · [+ Utas] · Search · Profil
 
+## Rasio media
+Permintaan owner: "rasio video tidak langsung menyesuaikan dengan lebar layar sehingga terlihat sangat kecil
+(hal ini juga berlaku di bagian utas video, seharusnya lebar/panjang card video nya mengikuti dari rasio
+video/foto yang di upload)".
+
 ## Komponen khusus
 - **Label akun:** pil kecil berikon di samping nama, "Coach" dan "Partner".
 - **Lonceng notifikasi:** di kanan atas Beranda dengan penanda angka belum dibaca, membuka daftar

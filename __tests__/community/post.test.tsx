@@ -13,11 +13,11 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('../../src/features/community/data', () => {
-  const actual = jest.requireActual('../../src/features/community/data');
+  const actual = jest.requireActual('../helpers/fakeCommunity');
   return { ...actual, fetchPost: jest.fn(), createReply: jest.fn() };
 });
 
-const actual = jest.requireActual<typeof data>('../../src/features/community/data');
+const actual = jest.requireActual<typeof data>('../helpers/fakeCommunity');
 const fetchPost = jest.mocked(data.fetchPost);
 const createReply = jest.mocked(data.createReply);
 const input = () => screen.getByLabelText('Tulis balasan');
@@ -111,7 +111,11 @@ it('shows loading', async () => {
 });
 
 it('shows an error with a retry', async () => {
-  fetchPost.mockResolvedValueOnce({ post: null, replies: [], error: 'network' });
+  fetchPost.mockResolvedValueOnce({
+    post: null,
+    replies: [],
+    error: 'network',
+  });
   await open();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Coba lagi' }));

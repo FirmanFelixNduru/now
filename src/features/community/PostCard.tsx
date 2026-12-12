@@ -1,22 +1,43 @@
 // One thread in the feed and in the detail screen. Contract: docs/contracts/F3-1.md, section 4.3.
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image as ExpoImage } from 'expo-image';
 import { useRef, useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AccountLabels } from '../../components/ui/AccountLabels';
 import { Avatar } from '../../components/ui/Avatar';
+import { Button } from '../../components/ui/Button';
 import { colors, pressedOpacity, radius, space, typography } from '../../theme';
+import { currentUserId } from '../auth/session';
 import { formatAge } from '../notifications/format';
-import { setLiked, type Post, type PostMedia } from './data';
+import {
+  isTrustedMediaUri,
+  setFollowingAuthor,
+  setLiked,
+  type Post,
+  type PostMedia,
+} from './data';
 import { VideoPlayer } from './VideoPlayer';
-import { VideoThumbnail } from './VideoThumbnail';
 
 const decorative = {
   accessible: false,
   importantForAccessibility: 'no',
 } as const;
 
-export function MediaView({ media, author }: { media: PostMedia; author: string }) {
+// Width over height; null when the size is unknown.
+export const mediaRatio = (media: PostMedia) =>
+  media.width && media.height ? media.width / media.height : null;
+
+// `box` overrides the full-width layout, e.g. to fit the story stage.
+export function MediaView({
+  media,
+  author,
+  box,
+}: {
+  media: PostMedia;
+  author: string;
+  box?: { width: number; height: number };
+}) {
   if (media.kind === 'video') {
     const total = media.durationMs === null ? null : Math.round(media.durationMs / 1000);
     const minutes = Math.floor((total ?? 0) / 60);
@@ -30,8 +51,8 @@ export function MediaView({ media, author }: { media: PostMedia; author: string 
         </Text>
       </>
     );
-    // A dummy video without a file stays a static tile.
-    if (media.uri === null) {
+    // A video without a trusted file stays a static tile.
+    if (media.uri === null || !isTrustedMediaUri(media.uri)) {
       return (
         <View
           accessible
@@ -44,14 +65,19 @@ export function MediaView({ media, author }: { media: PostMedia; author: string 
       );
     }
     return (
-      <PlayableVideo uri={media.uri} description={`video dari ${author}${duration}`}>
+      <PlayableVideo
+        uri={media.uri}
+        thumbnailUri={media.thumbnailUri}
+        ratio={mediaRatio(media)}
+        description={`video dari ${author}${duration}`}
+      >
         {tile}
       </PlayableVideo>
     );
   }
 
   const label = `Foto dari ${author}`;
-  if (media.uri === null) {
+  if (media.uri === null || !isTrustedMediaUri(media.uri)) {
     return (
       <View
         accessible
@@ -63,8 +89,6 @@ export function MediaView({ media, author }: { media: PostMedia; author: string 
       </View>
     );
   }
-  // A missing size would give NaN, so fall back to a square.
-  const ratio = media.width / media.height || 1;
   return (
     <Image
       accessible
@@ -72,7 +96,8 @@ export function MediaView({ media, author }: { media: PostMedia; author: string 
       source={{ uri: media.uri }}
       resizeMode="cover"
       resizeMethod="resize"
-      style={[styles.media, { aspectRatio: Math.min(Math.max(ratio, 0.8), 1.91) }]}
+      // A missing size falls back to a square.
+      style={[styles.media, { aspectRatio: mediaRatio(media) ?? 1 }, box]}
     />
   );
 }
@@ -80,24 +105,44 @@ export function MediaView({ media, author }: { media: PostMedia; author: string 
 // The player is mounted only after the first press, so nothing loads or plays before that.
 function PlayableVideo({
   uri,
+  thumbnailUri,
+  ratio,
   description,
   children,
 }: {
   uri: string;
+  thumbnailUri: string | null;
+  ratio: number | null;
   description: string; // e.g. "video dari raka.run, durasi 0 menit 15 detik"
   children: ReactNode; // play icon and duration
 }) {
   const [playing, setPlaying] = useState(false);
-  if (playing) return <VideoPlayer uri={uri} label={description} />;
+  // Older videos have no stored size: take the shape of the preview image.
+  const [previewRatio, setPreviewRatio] = useState<number | null>(null);
+  const aspectRatio = ratio ?? previewRatio ?? 16 / 9;
+  if (playing) return <VideoPlayer uri={uri} label={description} aspectRatio={aspectRatio} />;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Putar ${description}`}
       onPress={() => setPlaying(true)}
-      style={({ pressed }) => [styles.media, styles.video, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.media,
+        styles.video,
+        { aspectRatio },
+        pressed && styles.pressed,
+      ]}
     >
-      {/* The frame fills the tile; while it is pending or failed the grey tile shows. */}
-      <VideoThumbnail uri={uri} />
+      {/* Without a preview image the grey tile shows. */}
+      {thumbnailUri !== null && isTrustedMediaUri(thumbnailUri) && (
+        <ExpoImage
+          accessible={false}
+          source={{ uri: thumbnailUri }}
+          contentFit="cover"
+          onLoad={({ source }) => setPreviewRatio(source.width / source.height || null)}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
       <View style={styles.badge}>{children}</View>
     </Pressable>
   );
@@ -107,11 +152,14 @@ type PostCardProps = {
   post: Post;
   onOpen?: () => void;
   onLikeChange: (post: Post) => void;
+  onFollowChange?: (authorId: string, following: boolean) => void;
 };
 
-export function PostCard({ post, onOpen, onLikeChange }: PostCardProps) {
+export function PostCard({ post, onOpen, onLikeChange, onFollowChange }: PostCardProps) {
   const { authorUsername: author, authorLabels, text, media, likedByMe, likeCount } = post;
   const [busy, setBusy] = useState(false);
+  const [followBusy, setFollowBusy] = useState(false);
+  const followPending = useRef(false);
   // The ref blocks a second press that arrives before the busy state has rendered.
   const pending = useRef(false);
   const age = formatAge(post.createdAt, new Date());
@@ -142,14 +190,31 @@ export function PostCard({ post, onOpen, onLikeChange }: PostCardProps) {
     else Alert.alert('Suka', 'Belum bisa diperbarui. Coba lagi.');
   };
 
+  const toggleFollow = async () => {
+    if (followPending.current || !onFollowChange) return;
+    followPending.current = true;
+    setFollowBusy(true);
+    const next = !post.followingAuthor;
+    const result = await setFollowingAuthor(post.authorId, next).catch(() => null);
+    followPending.current = false;
+    setFollowBusy(false);
+    if (result && !result.error) onFollowChange(post.authorId, next);
+    else Alert.alert('Ikuti', 'Belum bisa diperbarui. Coba lagi.');
+  };
+  // The follow button is absolute, so its measured width keeps the header text clear of it.
+  const [followWidth, setFollowWidth] = useState(0);
+  const showFollow = !!onFollowChange && post.authorId !== currentUserId();
+
   // A playable video sits next to the card's Pressable, not inside it, so TalkBack reaches its button.
-  const playable = media?.kind === 'video' && media.uri !== null;
+  const playable = media?.kind === 'video' && media.uri !== null && isTrustedMediaUri(media.uri);
   const content = (
     <>
-      <View style={styles.header}>
+      <View style={[styles.header, showFollow && { paddingRight: followWidth + space.sm }]}>
         <Avatar name={author} size={44} />
         <View style={styles.author}>
-          <Text style={styles.username}>{author}</Text>
+          <Text numberOfLines={2} style={styles.username}>
+            {author}
+          </Text>
           <View style={styles.meta}>
             <AccountLabels labels={authorLabels} />
             <Text style={styles.age} accessibilityLabel={age.spoken}>
@@ -177,6 +242,19 @@ export function PostCard({ post, onOpen, onLikeChange }: PostCardProps) {
         </Pressable>
       ) : (
         <View style={styles.content}>{content}</View>
+      )}
+      {/* After the card content in reading order, outside the Pressable, so TalkBack reaches it as its own button. */}
+      {showFollow && (
+        <View style={styles.follow} onLayout={(e) => setFollowWidth(e.nativeEvent.layout.width)}>
+          <Button
+            size="sm"
+            variant={post.followingAuthor ? 'secondary' : 'outline'}
+            label={post.followingAuthor ? 'Mengikuti' : 'Ikuti'}
+            accessibilityLabel={`${post.followingAuthor ? 'Berhenti mengikuti' : 'Ikuti'} ${author}`}
+            loading={followBusy}
+            onPress={() => void toggleFollow()}
+          />
+        </View>
       )}
       {media && playable && <MediaView media={media} author={author} />}
       <View style={styles.actions}>
@@ -223,6 +301,7 @@ const styles = StyleSheet.create({
   content: { gap: space.md },
   pressed: { opacity: pressedOpacity },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  follow: { position: 'absolute', top: space.lg, right: space.lg, zIndex: 1 },
   author: { flex: 1, gap: space.xs },
   username: { ...typography.label, fontWeight: '700', color: colors.text },
   meta: {

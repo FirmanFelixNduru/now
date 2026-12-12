@@ -43,6 +43,18 @@ export default function CommunityScreen() {
         },
     );
 
+  // Every card of the same author follows the new state.
+  const replaceFollow = (authorId: string, following: boolean) =>
+    setResult(
+      (current) =>
+        current && {
+          ...current,
+          posts: current.posts.map((item) =>
+            item.authorId === authorId ? { ...item, followingAuthor: following } : item,
+          ),
+        },
+    );
+
   const state = !result ? (
     <ActivityIndicator
       accessible
@@ -105,6 +117,7 @@ export default function CommunityScreen() {
               post={item}
               onOpen={() => router.push(`/post/${item.id}`)}
               onLikeChange={replacePost}
+              onFollowChange={replaceFollow}
             />
           </View>
         )}

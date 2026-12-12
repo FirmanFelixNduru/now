@@ -11,7 +11,12 @@ import { fake } from '../helpers/fakeSupabase';
 let mockFontScale = 1;
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
-  default: () => ({ width: 360, height: 800, scale: 2, fontScale: mockFontScale }),
+  default: () => ({
+    width: 360,
+    height: 800,
+    scale: 2,
+    fontScale: mockFontScale,
+  }),
 }));
 
 jest.mock('expo-router', () => ({
@@ -20,11 +25,11 @@ jest.mock('expo-router', () => ({
 }));
 
 jest.mock('../../src/features/community/data', () => {
-  const actual = jest.requireActual('../../src/features/community/data');
+  const actual = jest.requireActual('../helpers/fakeCommunity');
   return { ...actual, fetchStoryGroups: jest.fn() };
 });
 
-const actual = jest.requireActual<typeof data>('../../src/features/community/data');
+const actual = jest.requireActual<typeof data>('../helpers/fakeCommunity');
 const fetchGroups = jest.mocked(data.fetchStoryGroups);
 const names = () => screen.getAllByRole('button').map((node) => node.props.accessibilityLabel);
 const press = (name: string | RegExp) => fireEvent.press(screen.getByRole('button', { name }));

@@ -19,6 +19,8 @@ import Profile from '../app/(app)/(tabs)/profile';
 import Search from '../app/(app)/(tabs)/search';
 import { signIn, signOut } from '../src/features/auth/session';
 
+jest.mock('../src/features/community/data', () => jest.requireActual('./helpers/fakeCommunity'));
+
 const routes = {
   _layout: RootLayout,
   login: Login,

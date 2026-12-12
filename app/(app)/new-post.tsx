@@ -1,7 +1,7 @@
 // Utas baru. Contracts: docs/contracts/F3-1.md, section 4.5, and F3-2.md, section 4.4.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -19,7 +19,7 @@ import { Button } from '../../src/components/ui/Button';
 import {
   createPost,
   createStory,
-  OWN_USERNAME,
+  fetchOwnUsername,
   type PostMedia,
 } from '../../src/features/community/data';
 import { pickMedia } from '../../src/features/community/pickMedia';
@@ -43,12 +43,27 @@ export default function NewPostScreen() {
   const [text, setText] = useState('');
   const [media, setMedia] = useState<PostMedia | null>(null);
   const [sending, setSending] = useState(false);
+  // null until the profile loads; the name is simply left out meanwhile.
+  const [ownName, setOwnName] = useState<string | null>(null);
   // True once the screen may close without asking.
   const [done, setDone] = useState(false);
   // The ref blocks a second press that arrives before the sending state has rendered.
   const pending = useRef(false);
   const length = textLength(text);
   const problem = validatePost({ text, media });
+  useEffect(() => {
+    let cancelled = false;
+    void fetchOwnUsername().then(
+      ({ username }) => {
+        if (!cancelled) setOwnName(username);
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const hasDraft = text.trim() !== '' || media !== null;
 
   // One guard for "Batal", the Android back button and the swipe gesture.
@@ -86,7 +101,9 @@ export default function NewPostScreen() {
 
   const pick = async (kind: 'photo' | 'video') => {
     const result = await pickMedia(kind);
-    if (result.error) Alert.alert('Media', 'Galeri belum bisa dibuka. Coba lagi.');
+    if (result.error === 'unsupported') {
+      Alert.alert('Media', 'Video harus MP4 atau MOV dan maksimal 50 MB.');
+    } else if (result.error) Alert.alert('Media', 'Galeri belum bisa dibuka. Coba lagi.');
     // A cancelled picker keeps the media that is already attached.
     else if (result.media) setMedia(result.media);
   };
@@ -139,9 +156,14 @@ export default function NewPostScreen() {
             ))}
           </View>
           <Text style={styles.note}>{note}</Text>
+          {sending && (
+            <Text accessibilityLiveRegion="polite" style={styles.note}>
+              Mengirim…
+            </Text>
+          )}
           <View style={styles.author}>
-            <Avatar name={OWN_USERNAME} size={40} />
-            <Text style={styles.username}>{OWN_USERNAME}</Text>
+            <Avatar name={ownName ?? ''} size={40} />
+            {ownName !== null && <Text style={styles.username}>{ownName}</Text>}
           </View>
           {/* No maxLength: a long paste must not be cut off silently. */}
           <TextInput
@@ -182,7 +204,7 @@ export default function NewPostScreen() {
                   importantForAccessibility="no"
                 />
               </Pressable>
-              <MediaView media={media} author={OWN_USERNAME} />
+              <MediaView media={media} author={ownName ?? 'kamu'} />
             </View>
           )}
           <View style={styles.pickers}>

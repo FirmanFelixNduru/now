@@ -17,7 +17,7 @@
 ## F3 — Community
 - [x] F3-1 Feed dan upload utas (dummy)
 - [x] F3-2 Story life update
-- [ ] F3-3 Sambungkan ke Supabase: posting, media, like, balas, follow, story (termasuk balasan story privat ke pembuatnya beserta aturan aksesnya)
+- [x] F3-3 Sambungkan ke Supabase: posting, media, like, balas, follow, story (termasuk balasan story privat ke pembuatnya beserta aturan aksesnya)
 - [ ] F3-4 Label Coach dan Partner, lapor, blokir
 
 ## F4 — Search
@@ -39,6 +39,7 @@
 
 ## F8 — Rilis
 - [ ] F8-1 Kebijakan privasi, hapus akun, build TestFlight dan Play Internal
+  - Keterbatasan dari F3-3, bereskan sebelum rilis: saat batas waktu habis, permintaan yang tertahan bisa tetap tersimpan, lalu kirim ulang membuat utas atau story ganda.
 
 ## Nanti
 Program terstruktur, pembayaran, coaching 1-on-1, halaman komunitas coach.

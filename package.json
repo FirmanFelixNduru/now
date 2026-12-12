@@ -8,14 +8,17 @@
     "expo": "~58.1.2",
     "expo-asset": "~58.0.21",
     "expo-constants": "~58.0.16",
+    "expo-file-system": "~58.0.17",
     "expo-font": "~58.0.12",
     "expo-image": "~58.0.19",
+    "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.35",
     "expo-secure-store": "~58.0.4",
     "expo-status-bar": "~58.0.6",
     "expo-video": "~58.0.14",
+    "expo-video-thumbnails": "~58.0.3",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
@@ -45,7 +48,8 @@
     "test": "jest",
     "db:start": "node scripts/db-start.mjs",
     "db:stop": "supabase stop",
-    "db:test": "supabase test db --network-id now_local"
+    "db:test": "supabase test db --network-id now_local",
+    "db:seed": "node scripts/seed-local.mjs"
   },
   "private": true,
   "jest": {

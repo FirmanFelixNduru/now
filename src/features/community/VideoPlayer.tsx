@@ -7,7 +7,15 @@ import { StyleSheet } from 'react-native';
 
 import { colors, radius } from '../../theme';
 
-export function VideoPlayer({ uri, label }: { uri: string; label: string }) {
+export function VideoPlayer({
+  uri,
+  label,
+  aspectRatio,
+}: {
+  uri: string;
+  label: string;
+  aspectRatio: number;
+}) {
   // Mounted only after the user pressed the play tile, so starting here is not autoplay.
   // The hook releases the player on unmount.
   const player = useVideoPlayer(uri, (created) => created.play());
@@ -33,7 +41,7 @@ export function VideoPlayer({ uri, label }: { uri: string; label: string }) {
       nativeControls
       contentFit="contain"
       allowsPictureInPicture={false}
-      style={styles.video}
+      style={[styles.video, { aspectRatio }]}
     />
   );
 }
@@ -41,7 +49,6 @@ export function VideoPlayer({ uri, label }: { uri: string; label: string }) {
 const styles = StyleSheet.create({
   video: {
     width: '100%',
-    aspectRatio: 16 / 9,
     borderRadius: radius.sm,
     backgroundColor: colors.primary,
   },
