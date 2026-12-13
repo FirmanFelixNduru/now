@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../../src/components/ui/Button';
+import { currentSessionVersion, useSessionVersion } from '../../../src/features/auth/session';
 import { HealthCard } from '../../../src/features/health/HealthCard';
 import { fetchOwnProfile } from '../../../src/features/profile/data';
 import { ProfileHeader } from '../../../src/features/profile/ProfileHeader';
@@ -18,17 +19,21 @@ type Result = Awaited<ReturnType<typeof fetchOwnProfile>>;
 
 export default function ProfileScreen() {
   const [attempt, setAttempt] = useState(0);
+  const session = useSessionVersion();
   // null while loading.
-  const [result, setResult] = useState<Result | null>(null);
+  const [snapshot, setResult] = useState<{ session: number; result: Result } | null>(null);
+  const result = snapshot?.session === session ? snapshot.result : null;
 
   // Reloads on every focus, so saved changes show up.
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
       const apply = (next: Result) => {
-        if (cancelled) return;
+        if (cancelled || currentSessionVersion() !== session) return;
         // A failed reload keeps the profile that is already on screen.
-        setResult((current) => (next.error && current?.profile ? current : next));
+        setResult((current) =>
+          next.error && current?.session === session && current.result.profile
+            ? current : { session, result: next });
       };
       void fetchOwnProfile().then(apply, () => apply({ profile: null, error: 'network' }));
       return () => {
@@ -36,7 +41,7 @@ export default function ProfileScreen() {
       };
       // `attempt` is only a retry trigger.
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [attempt]),
+    }, [attempt, session]),
   );
 
   const profile = result?.profile;
@@ -78,7 +83,7 @@ export default function ProfileScreen() {
               onPress={() => router.push('/edit-profile')}
             />
             <StreakCard streak={profile.streak} />
-            <HealthCard />
+            <HealthCard onChange={() => setAttempt((value) => value + 1)} />
             <Text accessibilityRole="header" style={styles.section}>
               Utasmu
             </Text>

@@ -11,20 +11,18 @@ import {
 } from '../helpers/fakeNotificationSettings';
 import { fake } from '../helpers/fakeSupabase';
 
-let mockFocusEffect: (() => void | (() => void)) | null = null;
-let mockFocusCleanup: (() => void) | void;
+const mockFocusEffects = new Map<() => void | (() => void), void | (() => void)>();
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn() },
   useFocusEffect: (effect: () => void | (() => void)) => {
     const React = require('react');
     React.useEffect(() => {
-      mockFocusEffect = effect;
-      mockFocusCleanup = effect();
+      mockFocusEffects.set(effect, effect());
       return () => {
-        if (typeof mockFocusCleanup === 'function') mockFocusCleanup();
-        mockFocusCleanup = undefined;
-        if (mockFocusEffect === effect) mockFocusEffect = null;
+        const cleanup = mockFocusEffects.get(effect);
+        if (typeof cleanup === 'function') cleanup();
+        mockFocusEffects.delete(effect);
       };
     }, [effect]);
   },
@@ -61,8 +59,10 @@ const signOutSession = async () => {
 
 const refocus = async () => {
   await act(async () => {
-    if (typeof mockFocusCleanup === 'function') mockFocusCleanup();
-    mockFocusCleanup = mockFocusEffect?.();
+    for (const [effect, cleanup] of mockFocusEffects) {
+      if (typeof cleanup === 'function') cleanup();
+      mockFocusEffects.set(effect, effect());
+    }
   });
   await flush();
 };
@@ -80,8 +80,7 @@ const switchByName = (name: string) => screen.getByRole('switch', { name });
 const buttonByName = (name: string) => screen.getByRole('button', { name });
 
 beforeEach(async () => {
-  mockFocusEffect = null;
-  mockFocusCleanup = undefined;
+  mockFocusEffects.clear();
   appStateListeners = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation((event, handler) => {
     if (event === 'change') {

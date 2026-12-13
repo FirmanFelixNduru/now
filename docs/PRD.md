@@ -100,6 +100,7 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
 - Bio, olahraga favorit, pencapaian (contoh: "JRF Marathon 2025 Finisher").
 - Streak.
 - Connect smartwatch: steps, kalori terbakar, exercise.
+  Sebelum terhubung, kartu hanya menampilkan ajakan menghubungkan Health Connect tanpa angka contoh.
 - Utas milik sendiri (teks, foto, video).
 - Settings dan notifikasi: pengaturan notifikasi di Profil memuat tiga sakelar kategori (Suka, Pengikut baru, dan Balasan utas/story), semuanya aktif secara bawaan, untuk pemberitahuan HP saat push tersedia nanti (F7-1); lonceng Beranda tetap memuat seluruh aktivitas.
 - Pencapaian berupa teks bebas, maksimal 10 baris dan 80 karakter per baris, tidak diverifikasi admin.

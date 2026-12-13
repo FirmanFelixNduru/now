@@ -80,7 +80,8 @@ select ok(p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_pa
 from pg_proc p where p.oid = 'public.my_streak()'::regprocedure;
 select is(pg_get_function_identity_arguments('public.my_streak()'::regprocedure), '',
   '1: no argument, so no other account can be asked for');
-select is((select count(*) from pg_proc where proname = 'my_streak'), 1::bigint, '1: no overload');
+select is((select count(*) from pg_proc where proname = 'my_streak'), 2::bigint,
+  '1: only legacy and UID-guarded streak signatures');
 select is(pg_get_function_result('public.my_streak()'::regprocedure), 'TABLE(days integer, active_today boolean)',
   '1: result columns');
 select is(has_function_privilege(r, 'public.my_streak()', 'execute'), r = 'authenticated', '1: execute for ' || r)

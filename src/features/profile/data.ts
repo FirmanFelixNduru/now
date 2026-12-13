@@ -2,7 +2,7 @@
 // Never log: names, bios and achievements are personal data.
 import { supabase } from '../../lib/supabase';
 import { UUID } from '../../lib/uuid';
-import { currentUserId } from '../auth/session';
+import { currentSessionVersion, currentUserId } from '../auth/session';
 import { cleanBio } from '../auth/validation';
 import { toPosts, type Post } from '../community/data';
 import { PROFILE_COLUMNS, toProfiles, type SportId, type UserProfile } from '../search/data';
@@ -50,6 +50,7 @@ export async function fetchOwnProfile(): Promise<{
 }> {
   const failed = { profile: null, error: 'network' as const };
   const userId = currentUserId();
+  const session = currentSessionVersion();
   if (userId === null) return failed;
   const [card, achievements, followers, following, streakRow] = await Promise.all([
     supabase.from('profile_card').select(PROFILE_COLUMNS).eq('id', userId).maybeSingle(),
@@ -57,8 +58,9 @@ export async function fetchOwnProfile(): Promise<{
     countFollows('followee_id', userId),
     countFollows('follower_id', userId),
     // The server counts the days, so no date or time zone math happens here.
-    supabase.rpc('my_streak').single(),
+    supabase.rpc('my_streak', { expected_user_id: userId }).single(),
   ]);
+  if (currentSessionVersion() !== session || currentUserId() !== userId) return failed;
   if (card.error || achievements.error || followers.error || following.error) return failed;
   const [profile] = card.data ? toProfiles([card.data]) : [];
   const streak = toStreak(streakRow.data);

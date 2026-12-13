@@ -11,8 +11,8 @@ export function StreakCard({ streak: { days, activeToday } }: { streak: Streak }
   const status = activeToday
     ? 'Hari ini sudah tercatat.'
     : days > 0
-      ? 'Belum ada utas atau story hari ini. Posting sebelum pukul 24.00 WIB agar streak berlanjut.'
-      : 'Posting utas atau story hari ini untuk memulai streak.';
+      ? 'Belum ada utas, story, atau olahraga hari ini. Posting atau sinkronkan latihan sebelum hari berganti pukul 00.00 WIB.'
+      : 'Posting utas, story, atau sinkronkan olahraga hari ini untuk memulai streak.';
 
   return (
     // One element, so a screen reader speaks a single sentence.

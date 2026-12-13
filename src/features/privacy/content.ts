@@ -46,8 +46,8 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
     title: 'Data kesehatan & smartwatch',
     paragraphs: [
       'Data langkah harian, kalori terbakar, dan menit latihan termasuk data pribadi spesifik menurut Undang-Undang Pelindungan Data Pribadi (UU No. 27 Tahun 2022).',
-      'Data kesehatan bersifat privat secara bawaan dan baru akan dibaca setelah kamu memberikan persetujuan eksplisit saat integrasi perangkat smartwatch tersedia pada tahap berikutnya.',
-      'Pada prototipe lokal saat ini, tampilan ringkasan smartwatch di profil hanya menampilkan contoh data dummy lokal dan belum membaca data dari perangkat fisik mana pun.',
+      'Pada build Android yang mendukung Health Connect, now hanya membaca langkah, kalori total, dan sesi olahraga setelah kamu menyetujui sambungan untuk akun ini di perangkat ini dan memberi izin Android.',
+      'Ringkasan harian disimpan secara privat untuk Profil sendiri dan streak. Kamu bisa memutuskan sambungan, menghapus ringkasan dari server, dan mencabut izin baca melalui pengaturan Health Connect di Android.',
     ],
   },
   {

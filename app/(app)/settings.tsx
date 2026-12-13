@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../src/components/ui/Button';
 import { signOut, useSessionVersion } from '../../src/features/auth/session';
+import { HealthSettingsSection } from '../../src/features/health/HealthCard';
 import type { NotificationCategory } from '../../src/features/notifications/settings';
 import {
   useNotificationSettings,
@@ -49,6 +50,7 @@ export default function SettingsScreen() {
       <ScreenHeader title="Pengaturan" />
       <ScrollView contentContainerStyle={styles.list}>
         <NotificationSettingsSection key={session} />
+        <HealthSettingsSection key={`health-${session}`} />
         <View style={styles.divider} />
         <Row icon="ban-outline" label="Akun yang diblokir" onPress={() => router.push('/blocked')} />
         <Row

@@ -53,7 +53,10 @@ function expectAllRequiredPrivacyCopy() {
   expect(screen.getByText(/admin hanya membuka pesan yang dilaporkan oleh penerima/i)).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Data kesehatan & smartwatch' })).toBeTruthy();
   expect(screen.getByText(/UU No\. 27 Tahun 2022/i)).toBeTruthy();
-  expect(screen.getByText(/contoh data dummy lokal/i)).toBeTruthy();
+  expect(screen.getByText(/setelah kamu menyetujui sambungan untuk akun ini di perangkat ini/i)).toBeTruthy();
+  expect(screen.getByText(/Ringkasan harian disimpan secara privat/i)).toBeTruthy();
+  expect(screen.getByText(/menghapus ringkasan dari server/i)).toBeTruthy();
+  expect(screen.queryByText(/contoh data dummy lokal/i)).toBeNull();
   expect(screen.getByRole('header', { name: 'Moderasi & salinan bukti laporan' })).toBeTruthy();
   expect(
     screen.getByText(/tidak ikut terhapus ketika akun terlapor dihapus/i),

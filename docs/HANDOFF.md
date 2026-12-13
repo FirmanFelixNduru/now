@@ -67,12 +67,13 @@ Push, deploy, rilis, reset atau hapus data, menambah layanan berbayar, login ata
 
 | ID | Pemegang | Tim asal | Status | Reset tim asal |
 |---|---|---|---|---|
-| - | - | - | Tidak ada tugas aktif di semua tim (F8-1 bagian lokal gratis selesai) | - |
+| - | - | - | Tidak ada tugas aktif | - |
 
-- Tim Claude, GPT, dan Gemini: tidak memegang tugas aktif.
-- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): F8-1 bagian lokal gratis selesai; sisa F7/F8 yang butuh owner dicatat sebagai `Needs you`.
+- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): F8-1 bagian lokal gratis selesai dan F7-2 (implementasi lokal & uji Health Connect native emulator) selesai; kotak `[ ]` keduanya tetap terbuka menunggu bagian rilis/uji HP asli owner. Sisa F7/F8 yang butuh owner dicatat sebagai `Needs you`.
 
 ### Catatan
+- **F7-2 selesai (implementasi lokal & uji emulator, 14 Des 2026 05:17 WIB):** Lulus seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test` 66/66 suite / 1.368 tes, pgTAP 15 file / 1.706 tes, API terisolasi nyata), audit independen (`qa-tester`, `security-reviewer` delta tuntas, `impeccable` native 17/20), build APK debug x86_64 `minSdk 26`, dan uji Health Connect native nyata di emulator `AVD Medium_Phone_API_37.0` (`1.000` langkah sintetis & `339–341`/`1.565` kkal, consent/Kebijakan Privasi/deny/grant/sync/disconnect simpan & hapus/reconnect UUID baru/propagasi `pm revoke READ_STEPS`). Batasan jujur: fixture `ExerciseSession` native belum tersedia di `cmd healthconnect` bawaan emulator (kontribusi exercise ke `my_streak()` baru terbukti di pgTAP/API nyata/Jest) dan **belum diuji di HP asli** karena owner tidur. Dihapus dari daftar tugas berjalan; `docs/ROADMAP.md` diperbarui dengan kotak `[ ]` F7-2 tetap terbuka sampai uji HP asli owner (termasuk `ExerciseSession` nyata) selesai serta mencatat catatan kosmetik kecil `paddingHorizontal` bagian `Smartwatch & Health Connect` di Pengaturan.
+- **Status owner tidur (14 Des 2026 ~01.55 WIB):** Owner sedang tidur. Sampai owner mengabarkan sudah bangun: jangan sentuh HP asli owner; semua uji perangkat menggunakan emulator `AVD Medium_Phone_API_37.0` dengan catatan belum diuji di HP asli; pertanyaan/keputusan yang butuh owner ditahan sebagai item `Needs you`; pekerjaan gratis yang aman tetap dilanjutkan.
 - **F8-1 (bagian lokal gratis) selesai (14 Des 2026 02:07 WIB):** Lulus seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test` 63/63 suites / 1324 tes, `npm run db:test` 14/14 files / 1614 tes, cek API asli + `cleanup-media.mjs`), audit independen (`qa-tester`, `security-reviewer` Putaran 2, `impeccable` 18/20), serta uji perangkat penuh di HP Android OPPO CPH2375 dan emulator `AVD Medium_Phone_API_37.0` oleh koordinator. Dihapus dari daftar tugas berjalan; `docs/ROADMAP.md` diperbarui dengan kotak `[ ]` F8-1 tetap terbuka untuk build APK pasang langsung, server gratis, dan Realtime privat rilis.
 - **F6-2 selesai (14 Des 2026):** Implementasi Rancangan A, seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test`, `npm run db:test`), audit independen (`qa-tester`, `security-reviewer`, `impeccable`), dan uji HP owner oleh koordinator telah lulus; dihapus dari daftar tugas berjalan. F7 ke atas menunggu izin owner.
 

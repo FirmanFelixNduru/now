@@ -65,8 +65,8 @@ async function focus() {
 }
 
 const DONE = 'Hari ini sudah tercatat.';
-const PENDING = 'Belum ada utas atau story hari ini. Posting sebelum pukul 24.00 WIB agar streak berlanjut.';
-const START = 'Posting utas atau story hari ini untuk memulai streak.';
+const PENDING = 'Belum ada utas, story, atau olahraga hari ini. Posting atau sinkronkan latihan sebelum hari berganti pukul 00.00 WIB.';
+const START = 'Posting utas, story, atau sinkronkan olahraga hari ini untuk memulai streak.';
 
 it.each([
   ['recorded today', { days: 7, activeToday: true }, DONE],
@@ -163,26 +163,13 @@ it('leaves no console call, dummy value or time zone in app/ and src/', () => {
   ).toEqual([]);
 });
 
-// F5-3: the sample health card sits under the streak card and only on the own profile.
-// A Sunday, so the seven bars run from Monday to today.
-const SUNDAY = new Date('2026-12-13T12:00:00').getTime();
-const HEALTH =
-  'Aktivitas hari ini. Langkah 6.240, Kalori (kkal) 320, Exercise (menit) 35. ' +
-  'Langkah 7 hari terakhir: Senin 4.120, Selasa 7.850, Rabu 5.300, Kamis 9.010, Jumat 3.480, ' +
-  'Sabtu 8.200, hari ini 6.240. Data contoh. Smartwatch belum terhubung.';
-
-it('shows the health card, marked as sample data, between the streak and "Utasmu"', async () => {
-  const day = jest.spyOn(Date.prototype, 'getDay').mockReturnValue(new Date(SUNDAY).getDay());
+// F7-2 supersedes the sample-only F5-3 card.
+it('shows a health invitation without sample numbers between streak and threads', async () => {
   await open();
-
-  expect(screen.getByLabelText(HEALTH).props.onPress).toBeUndefined();
-  for (const text of ['6.240', '320', '35', 'Data contoh. Smartwatch belum terhubung.']) {
-    expect(screen.getByText(text)).toBeTruthy();
+  expect(screen.getByText('Health Connect hanya tersedia di build Android yang mendukungnya.')).toBeTruthy();
+  for (const text of ['6.240', '320', '35', 'Data contoh. Smartwatch belum terhubung.', 'Langkah 7 hari terakhir']) {
+    expect(screen.queryByText(text)).toBeNull();
   }
-  for (const text of ['Langkah 7 hari terakhir', '4,1rb', '9,0rb', '6,2rb', 'Sen', 'Min']) {
-    expect(screen.getByText(text)).toBeTruthy();
-  }
-  day.mockRestore();
 
   const texts = visibleTexts();
   const positions = ['Streak', 'Aktivitas hari ini', 'Utasmu'].map((text) => texts.indexOf(text));

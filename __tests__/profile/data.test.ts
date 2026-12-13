@@ -95,12 +95,23 @@ describe('fetchOwnProfile', () => {
     });
     // rpc() is recorded when called, the table queries when awaited.
     expect(recorded()).toEqual([
-      ['rpc:my_streak', ['rpc'], ['single']],
+      ['rpc:my_streak', ['rpc', { expected_user_id: ME }], ['single']],
       ['profile_card', ['select', COLUMNS], ['eq', 'id', ME], ['maybeSingle']],
       titlesQuery(ME),
       countQuery('followee_id'),
       countQuery('follower_id'),
     ]);
+  });
+
+  it.each(['other account', 'same account after relogin'])('discards a late private streak for %s', async mode => {
+    answerOthers();
+    let release!: () => void;
+    rec.answer('rpc:my_streak', { data: STREAK, gate: new Promise<void>(resolve => { release = resolve; }) });
+    const work = data.fetchOwnProfile();
+    rec.fake.emit('SIGNED_OUT', null);
+    rec.fake.emit('SIGNED_IN', { user: { id: mode === 'other account' ? OTHER : ME } });
+    release();
+    expect(await work).toEqual({ profile: null, error: 'network' });
   });
 
   it.each(['profile_card', 'achievements', 'follows'])('is "network" when %s fails', async (table) => {
