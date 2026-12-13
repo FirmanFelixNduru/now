@@ -218,7 +218,11 @@ describe('story mode', () => {
     await press('Kirim');
 
     expect(screen).toHavePathname('/community');
-    expect(createStory).toHaveBeenCalledWith({ text: 'Draf', media: photo });
+    expect(createStory).toHaveBeenCalledWith({
+      text: 'Draf',
+      media: photo,
+      clientKey: expect.stringMatching(/^[a-z0-9]{8,32}$/),
+    });
     expect(createPost).not.toHaveBeenCalled();
     expect(alert).not.toHaveBeenCalled();
   });
@@ -279,4 +283,50 @@ it('shows no username when fetchOwnUsername fails', async () => {
   expect(ownName).toHaveBeenCalled();
   expect(screen.queryByText('dina.run')).toBeNull();
   expect(screen.getByText('Utas baru')).toBeTruthy();
+});
+
+// F8-1 acceptance criteria (section 9, Unit/UI item 7): clientKey lifecycle in composer.
+describe('F8-1: clientKey idempotency lifecycle', () => {
+  it('reuses the exact same clientKey on retry after failure, then rotates on text, media, or mode change', async () => {
+    createPost
+      .mockResolvedValueOnce({ post: null, error: 'network' })
+      .mockResolvedValueOnce({ post: null, error: 'network' })
+      .mockResolvedValueOnce({ post: null, error: 'network' })
+      .mockResolvedValueOnce({ post: null, error: 'network' });
+    createStory.mockResolvedValueOnce({ story: null, error: 'network' });
+
+    await open();
+    await type('Lari pagi');
+
+    // Attempt 1 fails
+    await press('Kirim');
+    const firstKey = createPost.mock.calls[0]?.[0].clientKey;
+    expect(firstKey).toMatch(/^[a-z0-9]{8,32}$/);
+
+    // Attempt 2 (retry without editing) MUST send the exact same clientKey
+    await press('Kirim');
+    const retryKey = createPost.mock.calls[1]?.[0].clientKey;
+    expect(retryKey).toBe(firstKey);
+
+    // Changing text rotates to a NEW clientKey
+    await type('Lari pagi 5K');
+    await press('Kirim');
+    const afterTextEditKey = createPost.mock.calls[2]?.[0].clientKey;
+    expect(afterTextEditKey).toMatch(/^[a-z0-9]{8,32}$/);
+    expect(afterTextEditKey).not.toBe(firstKey);
+
+    // Adding/changing media rotates to a NEW clientKey
+    await press('Tambah foto');
+    await press('Kirim');
+    const afterMediaKey = createPost.mock.calls[3]?.[0].clientKey;
+    expect(afterMediaKey).toMatch(/^[a-z0-9]{8,32}$/);
+    expect(afterMediaKey).not.toBe(afterTextEditKey);
+
+    // Switching mode ('post' -> 'story') rotates to a NEW clientKey
+    await fireEvent.press(screen.getByRole('tab', { name: 'Story' }));
+    await press('Kirim');
+    const afterModeKey = createStory.mock.calls[0]?.[0].clientKey;
+    expect(afterModeKey).toMatch(/^[a-z0-9]{8,32}$/);
+    expect(afterModeKey).not.toBe(afterMediaKey);
+  });
 });

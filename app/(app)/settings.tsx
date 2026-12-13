@@ -51,7 +51,18 @@ export default function SettingsScreen() {
         <NotificationSettingsSection key={session} />
         <View style={styles.divider} />
         <Row icon="ban-outline" label="Akun yang diblokir" onPress={() => router.push('/blocked')} />
+        <Row
+          icon="document-text-outline"
+          label="Kebijakan privasi"
+          onPress={() => router.push('/privacy')}
+        />
         <Row icon="log-out-outline" label="Keluar" onPress={confirmSignOut} />
+        <View style={styles.divider} />
+        <Row
+          icon="trash-outline"
+          label="Hapus akun"
+          onPress={() => router.push('/delete-account')}
+        />
       </ScrollView>
     </SafeAreaView>
   );

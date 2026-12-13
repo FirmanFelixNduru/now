@@ -10,14 +10,28 @@ import { decorative } from '../search/parts';
 export const backToProfile = () =>
   router.canGoBack() ? router.back() : router.replace('/profile');
 
-export function ScreenHeader({ title }: { title: string }) {
+export function ScreenHeader({
+  title,
+  onBack = backToProfile,
+  backDisabled = false,
+}: {
+  title: string;
+  onBack?: () => void;
+  backDisabled?: boolean;
+}) {
   return (
     <View style={styles.header}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Kembali"
-        onPress={backToProfile}
-        style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+        accessibilityState={{ disabled: backDisabled }}
+        disabled={backDisabled}
+        onPress={onBack}
+        style={({ pressed }) => [
+          styles.back,
+          backDisabled && styles.pressed,
+          pressed && !backDisabled && styles.pressed,
+        ]}
       >
         <Ionicons name="chevron-back" size={24} color={colors.text} {...decorative} />
       </Pressable>
@@ -35,7 +49,7 @@ const styles = StyleSheet.create({
     paddingLeft: space.sm,
     paddingRight: space.xl,
   },
-  back: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  back: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: pressedOpacity },
   title: { ...typography.title, fontWeight: '800', color: colors.text, flexShrink: 1 },
 });

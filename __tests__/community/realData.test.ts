@@ -559,3 +559,142 @@ describe('F3-4 criterion 14: account labels', () => {
     }
   });
 });
+
+// F8-1 acceptance criteria (section 9, Unit/UI item 3).
+describe('F8-1: idempotent createPost/createStory & session-bound cache clearing', () => {
+  const photo = { kind: 'photo', uri: 'file:///p.jpg', width: 1, height: 1 } as const;
+  const cases = [
+    [
+      'createPost',
+      'posts',
+      'post_list',
+      'p',
+      (input: { text: string; media: typeof photo | null; clientKey?: string }) =>
+        data.createPost(input),
+    ],
+    [
+      'createStory',
+      'stories',
+      'story_list',
+      's',
+      (input: { text: string; media: typeof photo | null; clientKey?: string }) =>
+        data.createStory(input),
+    ],
+  ] as const;
+
+  it.each(cases)(
+    '%s rejects an invalid clientKey without uploading or querying',
+    async (_name, _table, _view, _prefix, create) => {
+      const result = await create({ text: 'Halo', media: photo, clientKey: 'BAD-KEY!' });
+
+      expect(result.error).toBe('invalid');
+      expect(rec.calls).toEqual([]);
+      expect(rec.storage.upload).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(cases)(
+    '%s uploads to deterministic %s_<clientKey>.jpg and sends client_key in insert payload',
+    async (_name, table, view, prefix, create) => {
+      const key = 'idemkey01';
+      const expectedPath = `${uid}/${prefix}_${key}.jpg`;
+      rec.answer(table, { data: { id: POST } });
+      rec.answer(view, { data: photoRow(expectedPath) });
+
+      const result = await create({ text: 'Halo', media: photo, clientKey: key });
+
+      expect(result.error).toBeNull();
+      expect(rec.storage.upload.mock.calls[0][0]).toBe(expectedPath);
+      const values = (rec.calls[0]!.ops[0] as [string, Record<string, unknown>])[1];
+      expect(values).toMatchObject({ client_key: key, media_path: expectedPath });
+    },
+  );
+
+  it.each(cases)(
+    '%s recovers 23505 duplicate by fetching the stored row without removing Storage',
+    async (_name, table, view, prefix, create) => {
+      const key = 'retrykey02';
+      const expectedPath = `${uid}/${prefix}_${key}.jpg`;
+      // Upload sees 409 (already stored), insert hits 23505 (already committed), lookup finds stored id
+      rec.storage.upload.mockResolvedValueOnce({ data: null, error: { status: 409 } });
+      rec.answer(table, { error: { code: '23505' }, status: 409 }, { data: { id: POST } });
+      rec.answer(view, { data: photoRow(expectedPath) });
+
+      const result = await create({ text: 'Halo', media: photo, clientKey: key });
+
+      expect(result.error).toBeNull();
+      expect(Object.values(result)[0]).toMatchObject({ id: POST });
+      expect(rec.calls[1]).toEqual({
+        table,
+        ops: [
+          ['select', 'id'],
+          ['eq', 'author_id', uid],
+          ['eq', 'client_key', key],
+          ['maybeSingle'],
+        ],
+      });
+      expect(rec.storage.remove).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(cases)(
+    '%s keeps uploaded Storage media on network error when clientKey is set (so retry can reuse via 409)',
+    async (_name, table, _view, _prefix, create) => {
+      rec.answer(table, { error: { message: 'timeout' }, status: 0 });
+
+      const result = await create({ text: '', media: photo, clientKey: 'netretry01' });
+
+      expect(result.error).toBe('network');
+      expect(rec.storage.upload).toHaveBeenCalledTimes(1);
+      expect(rec.storage.remove).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(cases)(
+    '%s removes uploaded Storage media best-effort on invalid/not_found error even when clientKey is set',
+    async (_name, table, _view, prefix, create) => {
+      const key = 'badrow0001';
+      rec.answer(table, { error: { code: '23514' }, status: 400 });
+
+      const result = await create({ text: '', media: photo, clientKey: key });
+
+      expect(result.error).toBe('invalid');
+      expect(rec.storage.remove).toHaveBeenCalledWith([`${uid}/${prefix}_${key}.jpg`]);
+    },
+  );
+
+  it('clearCommunityCache empties signed URL and ownUsername caches', async () => {
+    rec.answer('post_list', { data: [photoRow('u/cached.jpg')] }, { data: [photoRow('u/cached.jpg')] });
+    rec.answer('profiles', { data: { username: 'dina.run' } }, { data: { username: 'dina.baru' } });
+
+    await data.fetchFeed();
+    expect((await data.fetchOwnUsername()).username).toBe('dina.run');
+    expect(rec.storage.createSignedUrls).toHaveBeenCalledTimes(1);
+
+    data.clearCommunityCache();
+
+    await data.fetchFeed();
+    expect((await data.fetchOwnUsername()).username).toBe('dina.baru');
+    expect(rec.storage.createSignedUrls).toHaveBeenCalledTimes(2);
+  });
+
+  it('automatically clears caches on sign-out and on re-login with the same user id', async () => {
+    rec.answer('post_list', { data: [photoRow('u/same.jpg')] }, { data: [photoRow('u/same.jpg')] });
+    rec.answer('profiles', { data: { username: 'dina.run' } }, { data: { username: 'dina.run' } });
+
+    const sameId = uid;
+    await data.fetchFeed();
+    await data.fetchOwnUsername();
+    expect(rec.storage.createSignedUrls).toHaveBeenCalledTimes(1);
+    expect(rec.calls.filter((c) => c.table === 'profiles')).toHaveLength(1);
+
+    // Sign out then sign back in with the exact same UID -> sessionVersion incremented -> cache cleared!
+    rec.fake.emit('SIGNED_OUT', null);
+    rec.fake.emit('SIGNED_IN', { user: { id: sameId } });
+
+    await data.fetchFeed();
+    await data.fetchOwnUsername();
+    expect(rec.storage.createSignedUrls).toHaveBeenCalledTimes(2);
+    expect(rec.calls.filter((c) => c.table === 'profiles')).toHaveLength(2);
+  });
+});

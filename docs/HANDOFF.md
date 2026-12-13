@@ -63,17 +63,17 @@ Push, deploy, rilis, reset atau hapus data, menambah layanan berbayar, login ata
 
 ## Daftar tugas berjalan (diperbarui 14 Des 2026)
 
-**Penulis aktif:** Gemini (F8-1 bagian lokal gratis)
+**Penulis aktif:** -
 
 | ID | Pemegang | Tim asal | Status | Reset tim asal |
 |---|---|---|---|---|
-| F8-1 (bagian lokal gratis) | Gemini | GPT | merancang kontrak | 2026-12-14T04:08:46+07:00 (sesi) |
+| - | - | - | Tidak ada tugas aktif di semua tim (F8-1 bagian lokal gratis selesai) | - |
 
-- Tim Claude dan GPT: tidak memegang tugas aktif. Tim Gemini melanjutkan **F8-1 (bagian lokal gratis)** selama limit sesi GPT belum reset.
-- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): bagian yang butuh owner dicatat sebagai `Needs you`.
+- Tim Claude, GPT, dan Gemini: tidak memegang tugas aktif.
+- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): F8-1 bagian lokal gratis selesai; sisa F7/F8 yang butuh owner dicatat sebagai `Needs you`.
 
 ### Catatan
-- **F8-1 (bagian lokal gratis) dimulai (14 Des 2026 01:15 WIB):** Mengambil lingkup lokal gratis F8-1 (kebijakan privasi dalam aplikasi, hapus akun pengguna, idempotensi unggah utas & story F3-3, pembersihan media story kedaluwarsa F5-2 & media DM gagal terkirim). Menyiapkan perancangan kontrak `docs/contracts/F8-1.md`.
+- **F8-1 (bagian lokal gratis) selesai (14 Des 2026 02:07 WIB):** Lulus seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test` 63/63 suites / 1324 tes, `npm run db:test` 14/14 files / 1614 tes, cek API asli + `cleanup-media.mjs`), audit independen (`qa-tester`, `security-reviewer` Putaran 2, `impeccable` 18/20), serta uji perangkat penuh di HP Android OPPO CPH2375 dan emulator `AVD Medium_Phone_API_37.0` oleh koordinator. Dihapus dari daftar tugas berjalan; `docs/ROADMAP.md` diperbarui dengan kotak `[ ]` F8-1 tetap terbuka untuk build APK pasang langsung, server gratis, dan Realtime privat rilis.
 - **F6-2 selesai (14 Des 2026):** Implementasi Rancangan A, seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test`, `npm run db:test`), audit independen (`qa-tester`, `security-reviewer`, `impeccable`), dan uji HP owner oleh koordinator telah lulus; dihapus dari daftar tugas berjalan. F7 ke atas menunggu izin owner.
 
 ## Template: Serah ke Gemini

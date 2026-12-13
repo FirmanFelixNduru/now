@@ -1,6 +1,7 @@
 // Direct message data layer on local Supabase. Contract: docs/contracts/F3-5.md, section 5.1.
 // Never log: messages, usernames and media URLs are personal data.
 import type { AccountLabelKind } from '../../components/ui/AccountLabels';
+import { newClientKey } from '../../lib/clientKey';
 import { supabase } from '../../lib/supabase';
 import { UUID } from '../../lib/uuid';
 import { currentUserId } from '../auth/session';
@@ -33,9 +34,7 @@ export const MESSAGE_PAGE = 50;
 export const THREAD_LIMIT = 50;
 export const POLL_MS = 5000;
 
-export function newClientKey(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-}
+export { newClientKey };
 
 type Row = Record<string, unknown>;
 const str = (value: unknown) => (typeof value === 'string' ? value : '');

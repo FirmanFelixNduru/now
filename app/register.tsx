@@ -180,6 +180,14 @@ export default function RegisterScreen() {
           <FormError message={errors.form} />
           <View style={styles.filler} />
           <Button label="Daftar" onPress={() => void submit()} loading={loading} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Kebijakan privasi"
+            onPress={() => router.push('/privacy')}
+            style={({ pressed }) => [styles.privacyLink, pressed && styles.pressed]}
+          >
+            <Text style={styles.privacyText}>Kebijakan privasi</Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -212,4 +220,18 @@ const styles = StyleSheet.create({
   subtitle: { ...typography.body, color: colors.textMuted, marginBottom: space.xxxl },
   fields: { gap: space.lg },
   filler: { flexGrow: 1, marginTop: space.xxl },
+  privacyLink: {
+    alignSelf: 'center',
+    minHeight: 48,
+    minWidth: 48,
+    paddingHorizontal: space.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: space.sm,
+  },
+  privacyText: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textDecorationLine: 'underline',
+  },
 });

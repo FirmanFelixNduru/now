@@ -10,6 +10,7 @@ import type {
   StoryGroup as BaseStoryGroup,
 } from '../../src/features/community/data';
 import { validatePost, validateReply } from '../../src/features/community/validation';
+import { isClientKey } from '../../src/lib/clientKey';
 import { blockedIds, onBlock, onContentAuthor } from './fakeSafety';
 
 type Post = BasePost & { authorId: string; followingAuthor: boolean };
@@ -28,6 +29,8 @@ type State = {
   posts: Post[];
   replies: Reply[];
   stories: Story[];
+  postByClientKey: Map<string, Post>;
+  storyByClientKey: Map<string, Story>;
   created: number;
 };
 
@@ -74,6 +77,8 @@ function dummyState(userId: string): State {
   return {
     userId,
     created: 0,
+    postByClientKey: new Map<string, Post>(),
+    storyByClientKey: new Map<string, Story>(),
     // shortcut: in-memory dummy stories per account, expiry filtered on read; the Supabase phase replaces this with stories and story_views.
     // Oldest first per author.
     stories: [
@@ -241,13 +246,23 @@ export function setLiked(
   return Promise.resolve({ post: copyPost(post), error: null });
 }
 
+export function clearCommunityCache(): void {
+  // No-op in memory double; real module clears signed URL and username caches.
+}
+
 export function createPost(input: {
   text: string;
   media: PostMedia | null;
+  clientKey?: string;
 }): Promise<{ post: Post | null; error: CommunityError | null }> {
   const store = currentState();
   if (!store) return Promise.resolve({ post: null, error: 'network' });
   if (validatePost(input)) return Promise.resolve({ post: null, error: 'invalid' });
+  if (input.clientKey !== undefined) {
+    if (!isClientKey(input.clientKey)) return Promise.resolve({ post: null, error: 'invalid' });
+    const existing = store.postByClientKey.get(input.clientKey);
+    if (existing) return Promise.resolve({ post: copyPost(existing), error: null });
+  }
   const post: Post = {
     id: `local-${++store.created}`,
     authorId: store.userId,
@@ -262,6 +277,7 @@ export function createPost(input: {
     replyCount: 0,
   };
   store.posts.unshift(post);
+  if (input.clientKey !== undefined) store.postByClientKey.set(input.clientKey, post);
   return Promise.resolve({ post: copyPost(post), error: null });
 }
 
@@ -370,10 +386,16 @@ export function sendStoryReply(
 export function createStory(input: {
   text: string;
   media: PostMedia | null;
+  clientKey?: string;
 }): Promise<{ story: Story | null; error: CommunityError | null }> {
   const store = currentState();
   if (!store) return Promise.resolve({ story: null, error: 'network' });
   if (validatePost(input)) return Promise.resolve({ story: null, error: 'invalid' });
+  if (input.clientKey !== undefined) {
+    if (!isClientKey(input.clientKey)) return Promise.resolve({ story: null, error: 'invalid' });
+    const existing = store.storyByClientKey.get(input.clientKey);
+    if (existing) return Promise.resolve({ story: copyStory(existing), error: null });
+  }
   const story: Story = {
     id: `local-${++store.created}`,
     authorId: store.userId,
@@ -385,6 +407,7 @@ export function createStory(input: {
     seenByMe: true,
   };
   store.stories.push(story);
+  if (input.clientKey !== undefined) store.storyByClientKey.set(input.clientKey, story);
   return Promise.resolve({ story: copyStory(story), error: null });
 }
 

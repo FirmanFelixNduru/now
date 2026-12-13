@@ -151,8 +151,19 @@ describe('SettingsScreen (F6-2)', () => {
     await fireEvent.press(buttonByName('Akun yang diblokir'));
     expect(router.push).toHaveBeenCalledWith('/blocked');
 
+    await fireEvent.press(buttonByName('Kebijakan privasi'));
+    expect(router.push).toHaveBeenCalledWith('/privacy');
+
     await fireEvent.press(buttonByName('Keluar'));
     expect(alertSpy).toHaveBeenCalledWith('Keluar', 'Keluar dari akun ini?', expect.any(Array));
+
+    await fireEvent.press(buttonByName('Hapus akun'));
+    expect(router.push).toHaveBeenCalledWith('/delete-account');
+
+    for (const label of ['Kebijakan privasi', 'Hapus akun']) {
+      const rowStyle = StyleSheet.flatten(buttonByName(label).props.style);
+      expect(rowStyle.minHeight ?? rowStyle.height).toBeGreaterThanOrEqual(48);
+    }
   });
 
   it('holds switches during initial load while keeping Akun yang diblokir and Keluar usable', async () => {

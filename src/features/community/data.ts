@@ -1,9 +1,10 @@
 // Community data layer on local Supabase. Contract: docs/contracts/F3-3.md, section 5.
 // Never log: post text, usernames, paths and media URLs are personal data.
 import type { AccountLabelKind } from '../../components/ui/AccountLabels';
+import { isClientKey } from '../../lib/clientKey';
 import { supabase } from '../../lib/supabase';
 import { UUID } from '../../lib/uuid';
-import { currentUserId } from '../auth/session';
+import { currentSessionVersion, currentUserId, subscribeToSession } from '../auth/session';
 import { uploadMedia, type StoredMedia } from './upload';
 import { validatePost, validateReply } from './validation';
 
@@ -83,15 +84,34 @@ function mapError(error: NonNullable<Failure>, status: number): CommunityError {
   return 'network';
 }
 
-// Module state is tied to the account; another account never sees it.
+// Module state is tied to the account and session generation; another account or new session never sees it.
 const URL_TTL_S = 3600;
 const URL_REFRESH_MS = 10 * 60_000;
 let scopeUser: string | null = null;
+let scopeSession = -1;
 const urlCache = new Map<string, { url: string; expiresAt: number }>();
 let ownName: string | null = null;
+
+export function clearCommunityCache(): void {
+  scopeUser = null;
+  scopeSession = -1;
+  urlCache.clear();
+  ownName = null;
+}
+
+subscribeToSession(() => {
+  const uid = currentUserId();
+  const session = currentSessionVersion();
+  if (uid === null || scopeUser !== uid || scopeSession !== session) {
+    clearCommunityCache();
+  }
+});
+
 function scope(userId: string) {
-  if (scopeUser === userId) return;
+  const session = currentSessionVersion();
+  if (scopeUser === userId && scopeSession === session) return;
   scopeUser = userId;
+  scopeSession = session;
   urlCache.clear();
   ownName = null;
 }
@@ -103,7 +123,7 @@ export async function signMedia(
   userId = currentUserId(),
 ): Promise<Map<string, string>> {
   const urls = new Map<string, string>();
-  if (userId === null) return urls;
+  if (userId === null || userId !== currentUserId()) return urls;
   scope(userId);
   const missing: string[] = [];
   const now = Date.now();
@@ -114,11 +134,12 @@ export async function signMedia(
     else missing.push(path);
   }
   if (missing.length === 0) return urls;
+  const session = currentSessionVersion();
   const { data } = await supabase.storage.from(bucket).createSignedUrls(missing, URL_TTL_S);
   for (const item of data ?? []) {
     if (item.error || !item.path || !item.signedUrl) continue;
     urls.set(item.path, item.signedUrl);
-    if (scopeUser === userId) {
+    if (scopeUser === userId && scopeSession === session && currentSessionVersion() === session) {
       urlCache.set(`${bucket}:${item.path}`, { url: item.signedUrl, expiresAt: now + URL_TTL_S * 1000 });
     }
   }
@@ -269,45 +290,84 @@ export async function setLiked(
   return readPost(userId, postId);
 }
 
-// Uploads first, inserts second; a failed insert removes the files it uploaded.
+// Uploads first, inserts second; deterministic clientKey lets retries reuse media (409) and recover 23505.
 async function createItem(
   table: 'posts' | 'stories',
   view: 'post_list' | 'story_list',
-  input: { text: string; media: PostMedia | null },
+  input: { text: string; media: PostMedia | null; clientKey?: string },
 ): Promise<{ row: Row | null; userId: string; error: CommunityError | null }> {
+  const session = currentSessionVersion();
   const userId = currentUserId();
   if (userId === null) return { row: null, userId: '', error: 'network' };
   if (validatePost(input)) return { row: null, userId, error: 'invalid' };
+  if (input.clientKey !== undefined && !isClientKey(input.clientKey)) {
+    return { row: null, userId, error: 'invalid' };
+  }
   scope(userId);
   let stored: StoredMedia | null = null;
   if (input.media) {
-    const uploaded = await uploadMedia(input.media);
+    const prefix = table === 'posts' ? 'p' : 's';
+    const uploaded =
+      input.clientKey !== undefined
+        ? await uploadMedia(input.media, {
+            bucket: 'media',
+            base: `${userId}/${prefix}_${input.clientKey}`,
+          })
+        : await uploadMedia(input.media);
+    if (currentSessionVersion() !== session || currentUserId() !== userId) {
+      return { row: null, userId, error: 'network' };
+    }
     if (!uploaded.stored) return { row: null, userId, error: uploaded.error ?? 'network' };
     stored = uploaded.stored;
   }
-  const inserted = await supabase
-    .from(table)
-    .insert({
-      text: input.text.trim(),
-      media_kind: stored?.kind ?? null,
-      media_path: stored?.path ?? null,
-      thumb_path: stored?.thumbPath ?? null,
-      media_width: stored?.width ?? null,
-      media_height: stored?.height ?? null,
-      media_duration_ms: stored?.durationMs ?? null,
-    })
-    .select('id')
-    .single();
-  const id = inserted.data ? str((inserted.data as Row).id) : '';
-  if (inserted.error || !id) {
-    if (stored) {
+  const payload: Record<string, unknown> = {
+    text: input.text.trim(),
+    media_kind: stored?.kind ?? null,
+    media_path: stored?.path ?? null,
+    thumb_path: stored?.thumbPath ?? null,
+    media_width: stored?.width ?? null,
+    media_height: stored?.height ?? null,
+    media_duration_ms: stored?.durationMs ?? null,
+  };
+  if (input.clientKey !== undefined) payload.client_key = input.clientKey;
+
+  const inserted = await supabase.from(table).insert(payload).select('id').single();
+  if (currentSessionVersion() !== session || currentUserId() !== userId) {
+    return { row: null, userId, error: 'network' };
+  }
+
+  let id = inserted.data ? str((inserted.data as Row).id) : '';
+  if (inserted.error?.code === '23505' && input.clientKey !== undefined) {
+    const found = await supabase
+      .from(table)
+      .select('id')
+      .eq('author_id', userId)
+      .eq('client_key', input.clientKey)
+      .maybeSingle();
+    if (currentSessionVersion() !== session || currentUserId() !== userId) {
+      return { row: null, userId, error: 'network' };
+    }
+    id = found.data ? str((found.data as Row).id) : '';
+    if (!id) {
+      const error = found.error ? mapError(found.error, found.status) : 'network';
+      return { row: null, userId, error };
+    }
+  } else if (inserted.error || !id) {
+    const error = inserted.error ? mapError(inserted.error, inserted.status) : 'network';
+    // Keep media on network/timeout errors when clientKey is set so retries can reuse it via 409.
+    const shouldRemove =
+      stored !== null && (input.clientKey === undefined || error === 'invalid' || error === 'not_found');
+    if (shouldRemove && stored) {
       const orphans = [stored.path, stored.thumbPath].filter((path): path is string => !!path);
       await supabase.storage.from('media').remove(orphans).catch(() => null);
     }
-    const error = inserted.error ? mapError(inserted.error, inserted.status) : 'network';
     return { row: null, userId, error };
   }
+
   const { data } = await supabase.from(view).select('*').eq('id', id).maybeSingle();
+  if (currentSessionVersion() !== session || currentUserId() !== userId) {
+    return { row: null, userId, error: 'network' };
+  }
   return data
     ? { row: data as Row, userId, error: null }
     : { row: null, userId, error: 'network' };
@@ -316,6 +376,7 @@ async function createItem(
 export async function createPost(input: {
   text: string;
   media: PostMedia | null;
+  clientKey?: string;
 }): Promise<{ post: Post | null; error: CommunityError | null }> {
   const { row, userId, error } = await createItem('posts', 'post_list', input);
   if (!row) return { post: null, error };
@@ -416,6 +477,7 @@ export async function sendStoryReply(
 export async function createStory(input: {
   text: string;
   media: PostMedia | null;
+  clientKey?: string;
 }): Promise<{ story: Story | null; error: CommunityError | null }> {
   const { row, userId, error } = await createItem('stories', 'story_list', input);
   if (!row) return { story: null, error };
@@ -426,6 +488,7 @@ export async function fetchOwnUsername(): Promise<{
   username: string | null;
   error: 'network' | null;
 }> {
+  const session = currentSessionVersion();
   const userId = currentUserId();
   if (userId === null) return { username: null, error: 'network' };
   scope(userId);
@@ -437,7 +500,9 @@ export async function fetchOwnUsername(): Promise<{
     .maybeSingle();
   const username = data ? str((data as Row).username) : '';
   if (error || !username) return { username: null, error: 'network' };
-  if (scopeUser === userId) ownName = username;
+  if (scopeUser === userId && scopeSession === session && currentSessionVersion() === session) {
+    ownName = username;
+  }
   return { username, error: null };
 }
 

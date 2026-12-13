@@ -125,6 +125,14 @@ export default function LoginScreen() {
           <View style={styles.filler} />
           <Text style={styles.prompt}>Belum punya akun?</Text>
           <Button label="Daftar" variant="secondary" onPress={() => router.navigate('/register')} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Kebijakan privasi"
+            onPress={() => router.push('/privacy')}
+            style={({ pressed }) => [styles.privacyLink, pressed && styles.pressed]}
+          >
+            <Text style={styles.privacyText}>Kebijakan privasi</Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -159,5 +167,19 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: 'center',
     marginBottom: space.md,
+  },
+  privacyLink: {
+    alignSelf: 'center',
+    minHeight: 48,
+    minWidth: 48,
+    paddingHorizontal: space.md,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: space.sm,
+  },
+  privacyText: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textDecorationLine: 'underline',
   },
 });

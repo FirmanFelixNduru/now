@@ -52,9 +52,9 @@
 
 ## F8 — Rilis (jalur prototipe gratis Android)
 - [ ] F8-1 Kebijakan privasi, hapus akun, dan build pasang langsung Android (APK / direct install)
+  - **Selesai (bagian lokal gratis, 14 Des 2026):** kebijakan privasi dalam aplikasi (`app/privacy.tsx`, akses pra-login dari Login & Register serta dari Pengaturan Profil tanpa checkbox/gerbang usia), hapus akun dua langkah (`public.delete_my_account`, DM terhapus di kedua sisi, `reports.snapshot` & `private.report_queue` tetap utuh), idempotensi unggah utas & story (catatan F3-3: `client_key`, `409`/`23505`, anti-late-upload), serta pembersihan media story kedaluwarsa tanpa menghapus baris `stories` (catatan F5-2) dan berkas yatim gagal terkirim (catatan F3-5) lewat `npm run media:cleanup` (`scripts/cleanup-media.mjs`). Seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test`, `npm run db:test`), cek API asli, audit independen (`qa-tester`, `security-reviewer`, `impeccable`), dan uji perangkat (HP Android OPPO CPH2375 + emulator `AVD Medium_Phone_API_37.0`) lulus penuh. Kotak `[ ]` F8-1 tetap terbuka untuk build pasang langsung APK Android, server gratis, dan aktivasi Realtime privat lingkungan rilis.
   - **Ditunda dari prototipe gratis:** build **TestFlight** (butuh Apple Developer US$99/tahun & iPhone) serta **Play Store / Play Internal** (butuh akun Google Play US$25).
-  - **Jalur gratis prototipe:** pemasangan langsung (direct install / APK Android) ke HP Android owner; server gratis untuk pemakaian di luar jaringan lokal tetap membutuhkan akun owner (tidak dibuat tanpa owner).
-  - Keterbatasan dari F3-3, bereskan sebelum rilis: saat batas waktu habis, permintaan yang tertahan bisa tetap tersimpan, lalu kirim ulang membuat utas atau story ganda.
+  - **Jalur gratis prototipe (tersisa):** pemasangan langsung (direct install / APK Android) ke HP Android owner; server gratis untuk pemakaian di luar jaringan lokal tetap membutuhkan akun owner (tidak dibuat tanpa owner).
   - Untuk F6-1, aktifkan Realtime khusus kanal privat melalui konfigurasi lingkungan rilis. `scripts/db-start.mjs` hanya mengatur tenant Supabase lokal. Verifikasi bahwa kanal publik dan kanal privat milik akun lain ditolak, serta hanya penerima yang mendapat sinyal notifikasi.
 
 ## Nanti

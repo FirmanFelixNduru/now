@@ -16,6 +16,7 @@ export default function AppLayout() {
       <Stack.Screen name="blocked" />
       <Stack.Screen name="edit-profile" />
       <Stack.Screen name="settings" />
+      <Stack.Screen name="delete-account" />
       <Stack.Screen name="post/[id]" />
       <Stack.Screen name="user/[username]" />
       <Stack.Screen name="story/[username]" options={{ presentation: 'fullScreenModal' }} />

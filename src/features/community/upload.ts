@@ -79,7 +79,7 @@ type Result = { stored: StoredMedia | null; error: CommunityError | null };
 // `target` names the files itself, so a resend finds what the earlier attempt already stored.
 export async function uploadMedia(
   media: PostMedia,
-  target?: { bucket: 'dm'; base: string },
+  target?: { bucket: 'media' | 'dm'; base: string },
 ): Promise<Result> {
   const userId = currentUserId();
   if (userId === null) return { stored: null, error: 'network' };

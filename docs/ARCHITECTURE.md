@@ -23,9 +23,12 @@ ke Supabase.
   pun). Satu-satunya jalur tulis profil setelah onboarding adalah RPC `update_profile` (definer); username tidak bisa
   diubah. Utas satu akun dibaca lewat `profile_posts` (hak pemanggil, 20 per halaman)
 - `posts`, `likes`, `replies`: satu media per utas langsung di kolom `posts` (`media_kind`, `media_path`,
-  `thumb_path` pratinjau video, ukuran, durasi); tabel `post_media` tidak dibuat. Jumlah suka/balasan dihitung server.
-- `stories` (dengan `expires_at`, kolom media yang sama), `story_views`, `story_replies` (balasan privat ke
-  pembuat story; `recipient_id` diisi trigger)
+  `thumb_path` pratinjau video, ukuran, durasi, serta `client_key` opsional dengan indeks unik parsial per penulis dan
+  penamaan berkas deterministik `p_<client_key>` agar kirim ulang pasca-timeout tidak menggandakan utas/berkas); tabel
+  `post_media` tidak dibuat. Jumlah suka/balasan dihitung server.
+- `stories` (dengan `expires_at`, `media_purged_at` khusus server untuk menandai media kedaluwarsa yang sudah
+  dibersihkan tanpa menghapus baris story, `client_key` opsional dengan penamaan `s_<client_key>`, kolom media yang
+  sama), `story_views`, `story_replies` (balasan privat ke pembuat story; `recipient_id` diisi trigger)
 - Fungsi internal ada di skema `private` (tidak diekspos API), mis. `private.blocked_between` (dua arah) dan
   `private.has_blocked` (satu arah)
 - Search dan profil orang lain: view `profile_card` serta fungsi `search_profiles` dan `profile_picks`, semuanya
@@ -61,8 +64,20 @@ ke Supabase.
   `private.report_queue`; untuk menurunkan konten, hapus baris di `posts`/`replies`/`stories`, hapus berkasnya di
   bucket `media`, lalu set `reports.status = 'actioned'` dan `handled_at` (tolak: `'dismissed'`).
 - Laporan akun menyimpan salinan bukti di `reports.snapshot` (nama, bio, pencapaian, olahraga saat dilaporkan), diisi
-  trigger dan hanya terlihat di `private.report_queue`. Salinan ikut terhapus bersama baris laporannya, tetapi tidak
-  otomatis saat akun terlapor dihapus (putuskan di F8-1).
+  trigger dan hanya terlihat di `private.report_queue`. Salinan ikut terhapus bersama baris laporannya dan tetap utuh
+  saat akun terlapor/pelapor dihapus (`ON DELETE SET NULL`).
+- Hapus akun (`public.delete_my_account`, `SECURITY DEFINER`, khusus `authenticated` untuk `auth.uid()` sendiri):
+  dalam satu transaksi atomik mengantrekan seluruh berkas media milik akun dan berkas DM kedua sisi ke
+  `private.storage_cleanup_queue` (skema `private`, RLS default-deny), menghapus `auth.users` (cascade seluruh profil,
+  konten, interaksi, dan pesan DM di kedua sisi, sambil mempertahankan `reports.snapshot`), lalu klien melakukan
+  best-effort remove path milik sendiri pasca-commit, membersihkan cache memori (`clearCommunityCache`), dan `signOut`.
+- Pembersihan media lokal (`npm run media:cleanup` → `scripts/cleanup-media.mjs`, hanya `127.0.0.1`/`localhost`)
+  memanggil 5 fungsi internal `private.*` dan Storage API untuk mengosongkan `private.storage_cleanup_queue`, menghapus
+  berkas media story kedaluwarsa lewat masa tenggang (1 jam, melewati story berstatus laporan `open`) tanpa menghapus
+  baris `stories`, serta menghapus berkas yatim gagal terkirim di bucket `media`/`dm` (masa tenggang 24 jam).
+- Kebijakan privasi dalam aplikasi (`app/privacy.tsx`, statis lokal di luar `Stack.Protected`) dapat dibuka dari
+  Login, Register, dan Pengaturan Profil, mencatat secara jujur bahwa DM tidak terenkripsi ujung-ke-ujung dan data
+  kesehatan termasuk data pribadi spesifik UU PDP.
 - Teks profil dibersihkan di server (dan disalin di klien): karakter kendali dan pembalik arah ditolak, nama dan
   pencapaian harus punya karakter terlihat, huruf mirip ikut dicek untuk kata terlarang. Daftar huruf mirip dipilih
   manual, bukan seluruh tabel confusables Unicode.

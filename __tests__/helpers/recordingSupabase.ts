@@ -2,7 +2,14 @@
 // Auth comes from fakeSupabase; tables and Storage record every call and answer from queues.
 import { supabase as auth } from './fakeSupabase';
 
-type Response = { data?: unknown; error?: unknown; status?: number; count?: number };
+type Response = {
+  data?: unknown;
+  error?: unknown;
+  status?: number;
+  count?: number;
+  reject?: unknown;
+  gate?: Promise<void>;
+};
 type Op = [string, ...unknown[]];
 export type Call = { table: string; ops: Op[] };
 
@@ -18,6 +25,7 @@ export const storage = {
   createSignedUrls: jest.fn(),
   remove: jest.fn(),
 };
+export const getUser = jest.fn();
 
 export const signedUrl = (path: string, bucket = 'media') =>
   `${BASE}/storage/v1/object/sign/${bucket}/${path}?token=t`;
@@ -41,6 +49,10 @@ export function reset() {
   storage.remove.mockReset().mockImplementation(async () => {
     events.push('remove');
     return { data: [], error: null };
+  });
+  getUser.mockReset().mockImplementation(async () => {
+    events.push('getUser');
+    return { data: { user: null }, error: null };
   });
 }
 
@@ -70,6 +82,10 @@ function builder(table: string) {
 
 export const supabase = {
   ...auth,
+  auth: {
+    ...auth.auth,
+    getUser: () => getUser(),
+  },
   from: (table: string) => builder(table),
   // Recorded as table "rpc:<name>" with one op ['rpc', args?]; queue with answer('rpc:<name>', ...).
   // A following .single() adds the op ['single'] and resolves with the same response.
@@ -78,7 +94,12 @@ export const supabase = {
     const ops: Op[] = [['rpc', ...args]];
     calls.push({ table, ops });
     events.push(table);
-    const result = Promise.resolve({ data: null, error: null, status: 200, ...queue[table]?.shift() });
+    const next = queue[table]?.shift();
+    const result = (async () => {
+      if (next?.gate) await next.gate;
+      if (next && 'reject' in next) throw next.reject;
+      return { data: null, error: null, status: 200, ...next };
+    })();
     return Object.assign(result, {
       single: () => {
         ops.push(['single']);

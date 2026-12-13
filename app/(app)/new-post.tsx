@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Button } from '../../src/components/ui/Button';
+import { currentSessionVersion } from '../../src/features/auth/session';
 import {
   createPost,
   createStory,
@@ -25,6 +26,7 @@ import {
 import { pickMedia } from '../../src/features/community/pickMedia';
 import { MediaView } from '../../src/features/community/PostCard';
 import { TEXT_MAX, textLength, validatePost } from '../../src/features/community/validation';
+import { newClientKey } from '../../src/lib/clientKey';
 import { colors, pressedOpacity, radius, space, typography } from '../../src/theme';
 
 // A direct deep link has no history to go back to.
@@ -49,6 +51,8 @@ export default function NewPostScreen() {
   const [done, setDone] = useState(false);
   // The ref blocks a second press that arrives before the sending state has rendered.
   const pending = useRef(false);
+  // Idempotency key for the current draft: preserved on failure/timeout, rotated on edit or success.
+  const clientKeyRef = useRef<string>(newClientKey());
   const length = textLength(text);
   const problem = validatePost({ text, media });
   useEffect(() => {
@@ -82,13 +86,39 @@ export default function NewPostScreen() {
     ]);
   });
 
+  const updateText = (next: string) => {
+    if (sending) return;
+    setText(next);
+    clientKeyRef.current = newClientKey();
+  };
+
+  const updateMode = (next: keyof typeof MODES) => {
+    if (sending || next === mode) return;
+    setMode(next);
+    clientKeyRef.current = newClientKey();
+  };
+
+  const updateMedia = (next: PostMedia | null) => {
+    if (sending) return;
+    setMedia(next);
+    clientKeyRef.current = newClientKey();
+  };
+
   const send = async () => {
     if (pending.current) return;
+    const session = currentSessionVersion();
+    const clientKey = clientKeyRef.current;
     pending.current = true;
     setSending(true);
     const create = mode === 'story' ? createStory : createPost;
-    const result = await create({ text, media }).catch(() => null);
+    const result = await create({ text, media, clientKey }).catch(() => null);
+    if (currentSessionVersion() !== session) {
+      pending.current = false;
+      setSending(false);
+      return;
+    }
     if (result && !result.error) {
+      clientKeyRef.current = newClientKey();
       setDone(true);
       allowRemove();
       router.dismissTo('/community');
@@ -105,7 +135,7 @@ export default function NewPostScreen() {
       Alert.alert('Media', 'Video harus MP4 atau MOV dan maksimal 50 MB.');
     } else if (result.error) Alert.alert('Media', 'Galeri belum bisa dibuka. Coba lagi.');
     // A cancelled picker keeps the media that is already attached.
-    else if (result.media) setMedia(result.media);
+    else if (result.media) updateMedia(result.media);
   };
 
   return (
@@ -142,7 +172,7 @@ export default function NewPostScreen() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: mode === key, disabled: sending }}
                 disabled={sending}
-                onPress={() => setMode(key)}
+                onPress={() => updateMode(key)}
                 style={({ pressed }) => [
                   styles.tab,
                   mode === key && styles.tabSelected,
@@ -174,7 +204,7 @@ export default function NewPostScreen() {
             multiline
             editable={!sending}
             value={text}
-            onChangeText={setText}
+            onChangeText={updateText}
             style={styles.input}
           />
           <Text style={[styles.note, length > TEXT_MAX && styles.over]}>
@@ -193,7 +223,8 @@ export default function NewPostScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Hapus media"
-                onPress={() => setMedia(null)}
+                disabled={sending}
+                onPress={() => updateMedia(null)}
                 style={({ pressed }) => [styles.remove, pressed && styles.pressed]}
               >
                 <Ionicons

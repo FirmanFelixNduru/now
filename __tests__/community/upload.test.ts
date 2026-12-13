@@ -297,3 +297,46 @@ describe('scrubVideoMetadata', () => {
     expect(scrubVideoMetadata(data)).toBeNull();
   });
 });
+
+describe('F8-1: deterministic target & 409 idempotency', () => {
+  it('accepts bucket "media" with deterministic base and treats HTTP 409 as success for photos', async () => {
+    rec.storage.upload.mockResolvedValueOnce({ data: null, error: { statusCode: '409' } });
+    const base = `${UID}/p_abcd1234`;
+
+    const { stored, error } = await uploadMedia(photo(), { bucket: 'media', base });
+
+    expect(error).toBeNull();
+    expect(rec.buckets).toEqual(['media']);
+    expect(stored).toMatchObject({ kind: 'photo', path: `${base}.jpg`, thumbPath: null });
+    expect(rec.storage.upload).toHaveBeenCalledWith(`${base}.jpg`, expect.anything(), {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+  });
+
+  it('treats HTTP 409 as success for deterministic video and thumbnail uploads', async () => {
+    rec.storage.upload
+      .mockResolvedValueOnce({ data: null, error: { status: 409 } })
+      .mockResolvedValueOnce({ data: null, error: { statusCode: '409' } });
+    const base = `${UID}/s_vidkey01`;
+
+    const { stored, error } = await uploadMedia(video('file:///v.mp4', 'file:///t.jpg'), {
+      bucket: 'media',
+      base,
+    });
+
+    expect(error).toBeNull();
+    expect(rec.buckets).toEqual(['media']);
+    expect(stored).toMatchObject({
+      kind: 'video',
+      path: `${base}.mp4`,
+      thumbPath: `${base}_t.jpg`,
+    });
+  });
+
+  it('still treats HTTP 409 as network error when no deterministic target is supplied', async () => {
+    rec.storage.upload.mockResolvedValueOnce({ data: null, error: { status: 409 } });
+
+    expect(await uploadMedia(photo())).toEqual({ stored: null, error: 'network' });
+  });
+});

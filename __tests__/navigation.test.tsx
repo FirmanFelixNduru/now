@@ -6,6 +6,7 @@ import RootLayout from '../app/_layout';
 import Login from '../app/login';
 import AppLayout from '../app/(app)/_layout';
 import Blocked from '../app/(app)/blocked';
+import DeleteAccount from '../app/(app)/delete-account';
 import EditProfile from '../app/(app)/edit-profile';
 import Settings from '../app/(app)/settings';
 import Conversation from '../app/(app)/messages/[username]';
@@ -17,6 +18,7 @@ import Post from '../app/(app)/post/[id]';
 import Story from '../app/(app)/story/[username]';
 import User from '../app/(app)/user/[username]';
 import Onboarding from '../app/onboarding';
+import Privacy from '../app/privacy';
 import Register from '../app/register';
 import TabsLayout from '../app/(app)/(tabs)/_layout';
 import Community from '../app/(app)/(tabs)/community';
@@ -36,8 +38,10 @@ const routes = {
   login: Login,
   register: Register,
   onboarding: Onboarding,
+  privacy: Privacy,
   '(app)/_layout': AppLayout,
   '(app)/blocked': Blocked,
+  '(app)/delete-account': DeleteAccount,
   '(app)/edit-profile': EditProfile,
   '(app)/settings': Settings,
   '(app)/messages/index': Inbox,
@@ -574,11 +578,21 @@ describe('route files', () => {
 
   it('adds nothing next to the public routes and the (app) group', () => {
     expect(readdirSync(app).sort()).toEqual(
-      ['(app)', '_layout.tsx', 'login.tsx', 'onboarding.tsx', 'register.tsx'].sort(),
+      ['(app)', '_layout.tsx', 'login.tsx', 'onboarding.tsx', 'privacy.tsx', 'register.tsx'].sort(),
     );
   });
 
   it('has every route file in the map the tests render', () => {
     expect(Object.keys(routes).sort()).toEqual(routeFiles(app).sort());
+  });
+
+  it('redirects a signed-out visitor of /delete-account to Login while keeping /privacy public', async () => {
+    await act(async () => signOut());
+
+    await start('/delete-account');
+    expect(screen).toHavePathname('/login');
+
+    await start('/privacy');
+    expect(screen).toHavePathname('/privacy');
   });
 });
