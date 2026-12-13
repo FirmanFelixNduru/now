@@ -48,7 +48,14 @@ Jika tim tujuan belum reset walau tim lain sudah, pekerjaan **tetap di Gemini**.
 - Jika HP owner tidak terhubung/dicopot, atau owner melapor sedang memakai HP atau sedang tidur, pengujian otomatis beralih ke Android emulator **`AVD Medium_Phone_API_37.0`** yang sudah tersedia di laptop. Jangan memasang software, SDK, atau AVD baru.
 - Saat owner tidur atau belum bisa menjawab: tetap lanjutkan pekerjaan gratis yang tidak bergantung pada owner, kumpulkan semua bagian yang tertahan (akun/biaya/login/keputusan owner) ke item **`Needs you`** dengan bahasa sehari-hari, lalu laporkan seluruh daftar `Needs you` saat owner bangun agar pengerjaan bisa dilanjutkan setelah ada jawaban.
 
-Jika Gemini sendiri hampir limit (cek `agy usage`, baris "Gemini Models"; ambang sama: 10%, paling lambat 5%): tulis laporan format "Kembali dari Gemini" (tanpa panduan), ubah status menjadi **menunggu**, lapor, berhenti. Pemegang tetap Gemini sampai tim tujuan mengambil kembali.
+### Batas kuota Gemini, serah terima aktif, dan penjaga tiap jam
+- **Ambang & cara cek kuota Gemini:** Gemini mulai menyerahkan ketika kuota menyentuh **90% terpakai** (sisa 10%) dan berhenti menulis paling lambat di **95% terpakai** (sisa 5%), berlaku untuk jendela **sesi 5 jam maupun mingguan**. Cek kuota menggunakan `orca account list --json` → `result.rateLimits.antigravity` (`session.usedPercent`, `weekly.usedPercent`, `resetsAt`) — tidak lagi mengandalkan `agy usage` sebagai cara utama karena `agy` tidak mencantumkan perintah `usage` di daftar perintah resminya.
+- **Disiplin cek kuota & catatan kemajuan:** Periksa kuota di antara tiap langkah besar, dan perbarui kemajuan tiap langkah di bagian **Catatan** pada berkas ini.
+- **Serah terima aktif saat Gemini menyentuh 90%/95%:** Gemini **tidak sekadar menunggu**:
+  1. Tulis laporan format **"Kembali dari Gemini"** (tanpa panduan penyelesaian).
+  2. Ubah pemegang ke **GPT** (`Penulis aktif: GPT`) dan serahkan lewat `bot:Now - Assistant Gemini` → handoff ke `bot:Now - Assistant GPT`.
+  3. Jika GPT juga sedang limit (`result.rateLimits.codex` `>= 90%` di sesi atau mingguan): ubah status tugas menjadi **`menunggu`** dan pasang satu automation `--once` pada bot `Now - Assistant GPT` di waktu reset GPT (`resetsAt`).
+- **Automation penjaga tiap jam:** Automation penjaga tiap jam milik bot `Now - Assistant Gemini` (`Penjaga: pengerjaan now tetap berjalan`, ID `11c1d9a6-1147-4454-b14b-52e5e4e80f0c`, berjalan tiap jam di menit `:00`) sudah dipasang agar pengerjaan selalu tetap berjalan saat owner tidur.
 
 ## Yang tidak boleh dilakukan Gemini
 
@@ -56,16 +63,17 @@ Push, deploy, rilis, reset atau hapus data, menambah layanan berbayar, login ata
 
 ## Daftar tugas berjalan (diperbarui 14 Des 2026)
 
-**Penulis aktif:** -
+**Penulis aktif:** Gemini (F8-1 bagian lokal gratis)
 
 | ID | Pemegang | Tim asal | Status | Reset tim asal |
 |---|---|---|---|---|
-| - | - | - | Tidak ada tugas aktif di semua tim (F6-1 dan F6-2 selesai) | - |
+| F8-1 (bagian lokal gratis) | Gemini | GPT | merancang kontrak | 2026-12-14T04:08:46+07:00 (sesi) |
 
-- Tim Claude, GPT, dan Gemini: tidak memegang tugas apa pun.
-- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): belum dimulai; bagian gratis tanpa akun/keputusan owner dapat dilanjutkan saat tim asal limit, sedangkan bagian yang butuh owner dicatat sebagai `Needs you`.
+- Tim Claude dan GPT: tidak memegang tugas aktif. Tim Gemini melanjutkan **F8-1 (bagian lokal gratis)** selama limit sesi GPT belum reset.
+- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): bagian yang butuh owner dicatat sebagai `Needs you`.
 
 ### Catatan
+- **F8-1 (bagian lokal gratis) dimulai (14 Des 2026 01:15 WIB):** Mengambil lingkup lokal gratis F8-1 (kebijakan privasi dalam aplikasi, hapus akun pengguna, idempotensi unggah utas & story F3-3, pembersihan media story kedaluwarsa F5-2 & media DM gagal terkirim). Menyiapkan perancangan kontrak `docs/contracts/F8-1.md`.
 - **F6-2 selesai (14 Des 2026):** Implementasi Rancangan A, seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test`, `npm run db:test`), audit independen (`qa-tester`, `security-reviewer`, `impeccable`), dan uji HP owner oleh koordinator telah lulus; dihapus dari daftar tugas berjalan. F7 ke atas menunggu izin owner.
 
 ## Template: Serah ke Gemini

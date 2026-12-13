@@ -72,7 +72,7 @@ Tugas baru boleh disebut selesai jika semua yang berlaku lulus. Alur lengkapnya:
 - Jangan bilang "sudah jalan" tanpa output perintah.
 
 ## Kuota dan laporan
-- Setelah tiap langkah: perbarui "Catatan" tugas di `docs/HANDOFF.md`, cek `agy usage` (baris "Gemini Models"), dan cek apakah waktu reset tim asal sudah lewat. Ambang dan cara mengembalikan ada di `docs/HANDOFF.md`.
+- Di antara tiap langkah besar: perbarui "Catatan" tugas di `docs/HANDOFF.md`, cek kuota lewat `orca account list --json` (`result.rateLimits.antigravity`: `session.usedPercent`, `weekly.usedPercent`, `resetsAt` — bukan `agy usage` sebagai cara utama), dan cek apakah waktu reset tim asal sudah lewat. Ambang 90%/95% (sesi 5 jam maupun mingguan) dan alur serah terima aktif ada di `docs/HANDOFF.md`.
 - Lapor hanya ke bot Gemini (tulis isi ke file sementara):
   `orca orchestration send --to "bot:Now - Assistant Gemini" --type handoff --subject "<ID> <hasil>" --body-file <file>`
   Pakai `--type question` untuk keputusan owner. Jika kamu worker Orca yang didispatch, lapor ke koordinator memakai Task/Dispatch ID di brief.
