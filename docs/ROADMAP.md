@@ -44,13 +44,16 @@
 - [x] F6-2 Pengaturan notifikasi (di Profil)
   - Keputusan owner: Rancangan A ("Pemberitahuan HP nanti"); tiga sakelar (Suka, Pengikut baru, Balasan utas/story) bawaan aktif di Pengaturan Profil untuk push mendatang (F7-1), lonceng Beranda F6-1 tetap lengkap. Verifikasi laptop, audit QA/keamanan/`impeccable`, dan uji HP diterima koordinator.
 
-## F7 — Perangkat asli (development build)
-- [ ] F7-1 Push notification
+## F7 — Perangkat asli (development build — jalur prototipe gratis Android)
+- **Aturan prototipe gratis penuh (owner):** seluruh proses development hingga aplikasi bisa dipakai di HP harus 100% gratis. Pemasangan prototipe memakai jalur gratis direct install / APK Android ke HP Android owner; layanan server/cloud gratis tetap membutuhkan akun owner (tidak dibuat tanpa owner).
+- [ ] F7-1 Push notification (jalur gratis Android; bagian yang butuh akun/proyek cloud owner dijadikan `Needs you`)
 - [ ] F7-2 Health Connect (Android)
-- [ ] F7-3 HealthKit (iOS)
+- [ ] F7-3 HealthKit (iOS) — **DITUNDA dari prototipe gratis** (butuh iPhone dan akun Apple Developer US$99/tahun)
 
-## F8 — Rilis
-- [ ] F8-1 Kebijakan privasi, hapus akun, build TestFlight dan Play Internal
+## F8 — Rilis (jalur prototipe gratis Android)
+- [ ] F8-1 Kebijakan privasi, hapus akun, dan build pasang langsung Android (APK / direct install)
+  - **Ditunda dari prototipe gratis:** build **TestFlight** (butuh Apple Developer US$99/tahun & iPhone) serta **Play Store / Play Internal** (butuh akun Google Play US$25).
+  - **Jalur gratis prototipe:** pemasangan langsung (direct install / APK Android) ke HP Android owner; server gratis untuk pemakaian di luar jaringan lokal tetap membutuhkan akun owner (tidak dibuat tanpa owner).
   - Keterbatasan dari F3-3, bereskan sebelum rilis: saat batas waktu habis, permintaan yang tertahan bisa tetap tersimpan, lalu kirim ulang membuat utas atau story ganda.
   - Untuk F6-1, aktifkan Realtime khusus kanal privat melalui konfigurasi lingkungan rilis. `scripts/db-start.mjs` hanya mengatur tenant Supabase lokal. Verifikasi bahwa kanal publik dan kanal privat milik akun lain ditolak, serta hanya penerima yang mendapat sinyal notifikasi.
 

@@ -108,6 +108,7 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
   tampilan.
 
 ## Aturan produk
+- **Prototipe 100% gratis penuh (aturan resmi owner):** Seluruh proses pengembangan prototipe hingga aplikasi bisa dipasang dan digunakan di HP harus **gratis penuh** — tanpa layanan berbayar, tanpa akun Apple Developer (US$99/tahun) dan tanpa kebutuhan iPhone, serta tanpa biaya pendaftaran Google Play (US$25). Pemasangan prototipe memakai jalur gratis (direct install / APK Android); layanan server gratis (bila dipakai nanti) tetap membutuhkan persetujuan dan akun owner.
 - Konten hanya seputar olahraga. Konten di luar itu bisa dilaporkan dan diturunkan.
 - Lapor dan blokir wajib ada sebelum rilis ke toko aplikasi.
 - Lapor: utas, balasan, dan story, dengan satu dari enam alasan (Bukan tentang olahraga · Spam atau

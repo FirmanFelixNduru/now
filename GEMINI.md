@@ -3,8 +3,8 @@
 Kamu orkestrator tim Gemini di Antigravity (`agy`). Tim ini hanya bekerja saat tim Claude atau GPT kena limit. Bahasa ke owner dan laporan: Indonesia sehari-hari yang sederhana.
 
 ## Langkah pertama, selalu
-1. Baca `docs/HANDOFF.md`. Kerjakan **hanya** tugas yang pemegangnya **Gemini**.
-2. Tidak ada tugas berpemegang Gemini: jangan menulis, menguji, atau melaporkan tugas tim lain. Sampaikan bahwa tidak ada tugas, lalu berhenti.
+1. Baca `docs/HANDOFF.md`. Kerjakan tugas yang pemegangnya **Gemini**, dan selama limit tim asal belum reset lanjutkan juga langkah roadmap berikutnya yang 100% gratis tanpa butuh owner (lihat `docs/HANDOFF.md`).
+2. Tidak ada tugas berpemegang Gemini dan tidak ada instruksi lanjutan saat tim asal limit: jangan menulis, menguji, atau melaporkan tugas tim lain. Sampaikan bahwa tidak ada tugas, lalu berhenti.
 3. Ada tugas: pastikan "Penulis aktif" adalah Gemini, baca laporan "Serah ke Gemini"-nya, lalu `git status` dan cocokkan. Kalau tidak cocok atau tim lain masih menulis, berhenti dan tanya.
 
 ## Aturan mana yang berlaku
@@ -61,13 +61,13 @@ Tugas baru boleh disebut selesai jika semua yang berlaku lulus. Alur lengkapnya:
 2. Menyentuh database (`supabase/`): `npm run db:test` juga exit 0.
 3. Review independen: `qa-tester` memeriksa terhadap kriteria terima kontrak; `security-reviewer` wajib untuk daftar di `CLAUDE.md` langkah 6. Penulis kode tidak menilai hasilnya sendiri.
 4. Fitur bertampilan: audit `impeccable`.
-5. Uji di HP oleh bot koordinator. Sebelum hasilnya ada, statusnya "menunggu uji HP", bukan selesai.
+5. Uji di HP oleh bot koordinator (atau emulator `AVD Medium_Phone_API_37.0` saat HP owner dicopot/dipakai/tidur, sesuai `docs/HANDOFF.md`). Sebelum hasilnya ada, statusnya "menunggu uji HP", bukan selesai.
 
 - Temuan diperbaiki lalu gerbang yang terdampak diulang; maksimal 2 putaran, setelah itu lapor.
 - Laporan memuat perintah, exit code, dan yang belum diuji. Gerbang yang tidak dijalankan atau reviewer yang gagal dipanggil ditulis apa adanya, tidak dihitung lulus.
 
 ## Batas
-- Ikuti daftar "Yang tidak boleh dilakukan Gemini" di `docs/HANDOFF.md`. Juga: jangan memasang software, hook, atau mengubah izin dan setelan global.
+- Ikuti daftar "Yang tidak boleh dilakukan Gemini" dan aturan prototipe 100% gratis penuh (`docs/PRD.md`, `docs/ROADMAP.md`) serta aturan lanjutan roadmap, pengembalian sementara ke GPT sampai 17 Des 2026 01.00 WIB, fallback emulator `AVD Medium_Phone_API_37.0`, dan mode tidur owner (`Needs you`) di `docs/HANDOFF.md`. Juga: jangan memasang software, hook, atau mengubah izin dan setelan global.
 - Uji di HP dikerjakan bot, bukan sesi ini. Commit lokal hanya setelah uji HP terbukti dan tidak dilarang penugas; tidak pernah push.
 - Jangan bilang "sudah jalan" tanpa output perintah.
 

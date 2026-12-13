@@ -33,16 +33,26 @@ Tim Gemini mengerjakannya dengan model, effort, dan gerbang mutu di `GEMINI.md`.
 
 1. Tuntaskan langkah kecil yang sedang jalan, lalu berhenti.
 2. Isi template "Kembali dari Gemini". **Hanya** yang sudah dikerjakan, tugas tersisa, dan informasi yang mungkin diperlukan. **Tanpa panduan penyelesaian.**
-3. Ubah pemegang kembali ke **tim asal** dan "Penulis aktif". Kembalikan hanya ke tim asal, hanya yang belum selesai. Tugas yang sudah selesai cukup dilaporkan sekali lalu dihapus.
-4. Lapor ke `bot:Now - Assistant Gemini`, yang menyerahkan ke bot tim asal.
+3. Ubah pemegang kembali ke tim tujuan dan "Penulis aktif". Kembalikan hanya yang belum selesai (sesuai aturan sementara di bawah bila masih berlaku). Tugas yang sudah selesai cukup dilaporkan sekali lalu dihapus.
+4. Lapor ke `bot:Now - Assistant Gemini`, yang menyerahkan ke bot tim tujuan.
 
-Jika tim asal belum reset walau tim lain sudah, tugas **tetap di Gemini**.
+Jika tim tujuan belum reset walau tim lain sudah, pekerjaan **tetap di Gemini**.
 
-Jika Gemini sendiri hampir limit (cek `agy usage`, baris "Gemini Models"; ambang sama: 10%, paling lambat 5%): tulis laporan format "Kembali dari Gemini" (tanpa panduan), ubah status menjadi **menunggu**, lapor, berhenti. Pemegang tetap Gemini sampai tim asal mengambil kembali.
+### Lanjut progres roadmap saat menunggu reset (aturan owner)
+- Selama limit tim asal belum reset, tim Gemini tidak hanya menuntaskan tugas yang tersisa, melainkan juga **melanjutkan langkah roadmap berikutnya** yang **100% gratis** (sesuai aturan prototipe gratis penuh di `docs/PRD.md` dan `docs/ROADMAP.md`) serta tidak membutuhkan akun, login, biaya, atau keputusan owner.
+- Bagian pekerjaan yang membutuhkan jawaban, akun, login, atau keputusan owner jangan menghentikan seluruh pengerjaan: sisakan bagian itu sebagai daftar **`Needs you`** (bahasa Indonesia sehari-hari), lalu lanjutkan bagian lain yang aman dan gratis.
+- **Aturan sementara pengembalian (berlaku sampai 17 Des 2026 pukul 01.00 WIB / `2026-12-17T01:00:00+07:00`):** sampai limit mingguan tim Claude reset pada **17 Des 2026 pukul 01.00 WIB**, tim Gemini cukup menyerahkan kembali progres pengerjaan **hanya ke tim GPT** (`Now - Assistant GPT`) saat limit tim GPT reset. Setelah limit mingguan Claude reset, pengembalian normal per tim asal berlaku kembali.
+
+### Fallback Android emulator & mode tidur owner (aturan owner)
+- Pengujian utama tetap di HP Android owner lewat USB debugging/`scrcpy`. Aturan privasi HP pribadi owner tetap berlaku penuh: di HP owner hanya aplikasi yang diuji yang boleh dibuka.
+- Jika HP owner tidak terhubung/dicopot, atau owner melapor sedang memakai HP atau sedang tidur, pengujian otomatis beralih ke Android emulator **`AVD Medium_Phone_API_37.0`** yang sudah tersedia di laptop. Jangan memasang software, SDK, atau AVD baru.
+- Saat owner tidur atau belum bisa menjawab: tetap lanjutkan pekerjaan gratis yang tidak bergantung pada owner, kumpulkan semua bagian yang tertahan (akun/biaya/login/keputusan owner) ke item **`Needs you`** dengan bahasa sehari-hari, lalu laporkan seluruh daftar `Needs you` saat owner bangun agar pengerjaan bisa dilanjutkan setelah ada jawaban.
+
+Jika Gemini sendiri hampir limit (cek `agy usage`, baris "Gemini Models"; ambang sama: 10%, paling lambat 5%): tulis laporan format "Kembali dari Gemini" (tanpa panduan), ubah status menjadi **menunggu**, lapor, berhenti. Pemegang tetap Gemini sampai tim tujuan mengambil kembali.
 
 ## Yang tidak boleh dilakukan Gemini
 
-Push, deploy, rilis, reset atau hapus data, menambah layanan berbayar, login atau memasukkan rahasia, mengubah `Concept.md`, `docs/PRD.md`, atau `docs/DESIGN.md`, dan pindah fase roadmap. Semua itu ditanyakan ke owner dengan bahasa sehari-hari.
+Push, deploy, rilis, reset atau hapus data, menambah layanan berbayar, login atau memasukkan rahasia, memasang software/hook, serta mengubah `Concept.md`, `docs/PRD.md`, atau `docs/DESIGN.md` tanpa izin owner. Semua hal tersebut (dan bagian roadmap yang butuh akun/biaya/keputusan owner) ditanyakan ke owner dengan bahasa sehari-hari atau dicatat sebagai `Needs you` saat owner tidur. Untuk lanjutan roadmap selama menunggu limit reset, Gemini hanya boleh mengerjakan langkah berikutnya yang 100% gratis dan tidak memerlukan owner (tetap mengikuti alur kontrak & gerbang mutu).
 
 ## Daftar tugas berjalan (diperbarui 14 Des 2026)
 
@@ -53,7 +63,7 @@ Push, deploy, rilis, reset atau hapus data, menambah layanan berbayar, login ata
 | - | - | - | Tidak ada tugas aktif di semua tim (F6-1 dan F6-2 selesai) | - |
 
 - Tim Claude, GPT, dan Gemini: tidak memegang tugas apa pun.
-- F7 ke atas: belum ditugaskan, butuh persetujuan owner.
+- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): belum dimulai; bagian gratis tanpa akun/keputusan owner dapat dilanjutkan saat tim asal limit, sedangkan bagian yang butuh owner dicatat sebagai `Needs you`.
 
 ### Catatan
 - **F6-2 selesai (14 Des 2026):** Implementasi Rancangan A, seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test`, `npm run db:test`), audit independen (`qa-tester`, `security-reviewer`, `impeccable`), dan uji HP owner oleh koordinator telah lulus; dihapus dari daftar tugas berjalan. F7 ke atas menunggu izin owner.

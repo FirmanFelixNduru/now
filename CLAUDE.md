@@ -87,6 +87,7 @@ bot. Jika pengiriman gagal, laporkan ke user.
   "Nanti") hanya ditulis oleh server.
 - Tanyakan user dulu sebelum: menambah layanan berbayar, deploy atau `git push`, reset database,
   login atau mengisi kredensial, atau mengubah aturan produk di PRD.
+- **Prototipe 100% gratis penuh:** seluruh proses pengembangan hingga dipakai di HP harus gratis (`docs/PRD.md`, `docs/ROADMAP.md`). Bila HP owner dicopot/dipakai atau owner tidur, uji beralih ke emulator `AVD Medium_Phone_API_37.0` dan bagian yang butuh owner dijadikan `Needs you` (`docs/HANDOFF.md`).
 
 ## Pemakaian skill
 - **graphify:** setelah F0 selesai, bangun graph sekali (`/graphify .`). Untuk pertanyaan tentang
@@ -102,4 +103,4 @@ bot. Jika pengiriman gagal, laporkan ke user.
 - Perintah `/fitur <ID>` tetap dipakai untuk mengerjakan item roadmap.
 
 ## Serah terima saat limit
-Sebelum memulai atau melanjutkan tugas, baca `docs/HANDOFF.md`. Di sana ditentukan pemegang tiap tugas yang belum selesai; tim Claude hanya mengerjakan dan melaporkan tugas yang dipegang Claude, dan menyerahkannya ke tim Gemini saat limit.
+Sebelum memulai atau melanjutkan tugas, baca `docs/HANDOFF.md`. Di sana ditentukan pemegang tiap tugas yang belum selesai, aturan lanjutan roadmap saat limit (termasuk pengembalian sementara ke GPT sampai limit mingguan Claude reset 17 Des 2026 01.00 WIB), serta fallback emulator dan mode tidur owner. Tim Claude hanya mengerjakan dan melaporkan tugas yang dipegang Claude, dan menyerahkannya ke tim Gemini saat limit.

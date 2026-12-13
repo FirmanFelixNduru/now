@@ -38,3 +38,4 @@ Verifikasi wajib sesuai scope: `npm run typecheck`, `npm run lint`, `npm test`, 
 ## Serah terima saat limit
 Sebelum memulai atau melanjutkan tugas, baca `docs/HANDOFF.md`. Tim GPT hanya mengerjakan dan melaporkan tugas yang dipegang GPT, memperbarui catatannya tiap langkah, dan menyerahkannya ke tim Gemini saat limit.
 Untuk agen Antigravity/Gemini: berkas ini ditulis untuk Codex/GPT; ikuti `GEMINI.md`, bukan pemetaan di atas.
+Aturan prototipe 100% gratis penuh ada di `docs/PRD.md` dan `docs/ROADMAP.md`; aturan lanjutan roadmap saat limit, fallback emulator `AVD Medium_Phone_API_37.0`, serta mode tidur owner (`Needs you`) ada di `docs/HANDOFF.md`.
