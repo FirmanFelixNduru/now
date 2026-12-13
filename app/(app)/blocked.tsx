@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '../../src/components/ui/Avatar';
 import { Button } from '../../src/components/ui/Button';
+import { currentSessionVersion, useSessionVersion } from '../../src/features/auth/session';
 import { fetchReceivedReportable } from '../../src/features/messages/data';
 import { fetchBlockedUsers, unblockUser } from '../../src/features/safety/data';
 import { confirmUnblock } from '../../src/features/safety/menu';
@@ -16,6 +17,7 @@ import { colors, pressedOpacity, space, typography } from '../../src/theme';
 const back = () => (router.canGoBack() ? router.back() : router.replace('/settings'));
 
 export default function BlockedScreen() {
+  const session = useSessionVersion();
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
       <View style={styles.header}>
@@ -37,12 +39,12 @@ export default function BlockedScreen() {
           Akun yang diblokir
         </Text>
       </View>
-      <BlockedList />
+      <BlockedList key={session} session={session} />
     </SafeAreaView>
   );
 }
 
-function BlockedList() {
+function BlockedList({ session }: { session: number }) {
   const [attempt, setAttempt] = useState(0);
   // null while loading.
   const [result, setResult] = useState<Awaited<ReturnType<typeof fetchBlockedUsers>> | null>(null);
@@ -102,10 +104,11 @@ function BlockedList() {
   }
 
   const unblock = async (userId: string) => {
-    if (pending.current) return;
+    if (pending.current || currentSessionVersion() !== session) return;
     pending.current = true;
     setBusyId(userId);
     const done = await unblockUser(userId).catch(() => null);
+    if (currentSessionVersion() !== session) return;
     pending.current = false;
     setBusyId(null);
     if (!done || done.error) {

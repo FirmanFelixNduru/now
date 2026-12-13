@@ -6,6 +6,7 @@ import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
 import type { AccountLabelKind } from '../../components/ui/AccountLabels';
 import { Button } from '../../components/ui/Button';
 import { colors, space, typography } from '../../theme';
+import { currentSessionVersion, useSessionVersion } from '../auth/session';
 import { setFollowingAuthor } from '../community/data';
 import { SPORTS } from '../onboarding/data';
 import { unblockUser } from '../safety/data';
@@ -98,17 +99,19 @@ export function UnblockButton({
   onUnblocked: (id: string) => void;
   size?: 'md' | 'sm';
 }) {
-  const [busy, setBusy] = useState(false);
+  const [busySession, setBusySession] = useState<number | null>(null);
   // The ref blocks a second confirmation that arrives before the busy state has rendered.
-  const pending = useRef(false);
+  const pending = useRef<number | null>(null);
+  const session = useSessionVersion();
 
   const unblock = async () => {
-    if (pending.current) return;
-    pending.current = true;
-    setBusy(true);
+    if (pending.current === session || currentSessionVersion() !== session) return;
+    pending.current = session;
+    setBusySession(session);
     const done = await unblockUser(id).catch(() => null);
-    pending.current = false;
-    setBusy(false);
+    if (pending.current === session) pending.current = null;
+    if (currentSessionVersion() !== session) return;
+    setBusySession(null);
     if (done && !done.error) onUnblocked(id);
     else Alert.alert('Buka blokir', 'Belum bisa dibuka. Coba lagi.');
   };
@@ -119,7 +122,7 @@ export function UnblockButton({
       variant="outline"
       label="Buka blokir"
       accessibilityLabel={`Buka blokir ${username}`}
-      loading={busy}
+      loading={busySession === session}
       onPress={() => confirmUnblock(username, () => void unblock())}
     />
   );

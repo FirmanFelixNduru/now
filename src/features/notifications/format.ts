@@ -49,6 +49,7 @@ export function describeNotification({
 }: AppNotification): string {
   if (kind === 'follow') return `${actorUsername} mulai mengikutimu.`;
   if (kind === 'reply') return `${actorUsername} membalas: "${excerpt ?? ''}"`;
+  if (kind === 'story_reply') return `${actorUsername} membalas story-mu: "${excerpt ?? ''}"`;
   const others = othersCount > 0 ? ` dan ${othersCount} lainnya` : '';
   return `${actorUsername}${others} menyukai utasmu.`;
 }

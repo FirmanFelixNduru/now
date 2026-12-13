@@ -1,6 +1,7 @@
 // Stands in for src/lib/supabase in every test. Contract: docs/contracts/F1-3.md, section 5.4.
 // The built-in triggers copy the F1-1 and F1-2 dummy data, so the older screen tests still apply.
 import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js';
+import { notificationFixtures } from './notificationFixtures';
 
 export const FAKE_DELAY_MS = 800;
 
@@ -12,6 +13,9 @@ export type FakeMethod =
   | 'signOut'
   | 'is_username_available'
   | 'save_onboarding'
+  | 'my_notifications'
+  | 'my_notification_unread_count'
+  | 'mark_notifications_read'
   | 'profiles';
 
 type Credentials = { email: string; password: string; options?: { data?: object } };
@@ -22,8 +26,10 @@ let emitInitial = true;
 let calls: { method: FakeMethod; args: unknown[] }[] = [];
 let queued: Partial<Record<FakeMethod, object[]>> = {};
 let held: Partial<Record<FakeMethod, Promise<void>>> = {};
+let notificationRows = notificationFixtures();
 
 function emit(event: string, session: FakeSession) {
+  if (session?.user.id !== current?.user.id) notificationRows = notificationFixtures();
   current = session;
   listeners.forEach((listener) => listener(event, session));
 }
@@ -100,10 +106,18 @@ export const supabase = {
       }),
     }),
   }),
-  async rpc(name: 'is_username_available' | 'save_onboarding', args: Record<string, unknown>) {
+  rpc(name: Exclude<FakeMethod, 'profiles' | 'signInWithPassword' | 'signUp' | 'signOut'>, args: Record<string, unknown> = {}) {
+    const result = (async () => {
     // The username check answers at once, so a whole sign-up still takes FAKE_DELAY_MS.
     const next = await request(name, [args], name === 'save_onboarding');
     if (next) return { data: null, error: null, status: 200, ...next };
+    if (name === 'my_notifications') return { data: notificationRows.map((row) => ({ ...row, unreadEventIds: [...row.unreadEventIds] })), error: null };
+    if (name === 'my_notification_unread_count') return { data: notificationRows.filter((row) => !row.read).length, error: null };
+    if (name === 'mark_notifications_read') {
+      notificationRows = notificationRows.map((row) => row.unreadEventIds.every((id) => (args.ids as string[]).includes(id))
+        ? { ...row, read: true, unreadEventIds: [] } : row);
+      return { data: null, error: null };
+    }
     if (name === 'is_username_available') {
       return { data: args.p_username !== 'sudah.dipakai', error: null, status: 200 };
     }
@@ -111,7 +125,15 @@ export const supabase = {
       return { data: null, error: { message: 'fake network failure' }, status: 0 };
     }
     return { data: null, error: null, status: 204 };
+    })();
+    return Object.assign(result, { limit: (_count: number) => result });
   },
+  channel: (_topic: string, _options: unknown) => {
+    const channel = { on: (_event: string, _filter: unknown, _listener: () => void) => channel,
+      subscribe: (_listener: (status: string) => void) => channel };
+    return channel;
+  },
+  removeChannel: async (_channel: unknown) => 'ok',
 };
 
 export const fake = {

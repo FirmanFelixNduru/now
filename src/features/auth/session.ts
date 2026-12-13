@@ -38,7 +38,7 @@ supabase.auth.onAuthStateChange((_event, session) => {
   setSession(id, id !== null && (id === userId ? needsOnboarding : pendingSignUp));
 });
 
-function subscribe(listener: () => void) {
+export function subscribeToSession(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -99,14 +99,22 @@ export function currentUserId() {
   return userId;
 }
 
+export function currentSessionVersion() {
+  return userChanges;
+}
+
+export function useSessionVersion() {
+  return useSyncExternalStore(subscribeToSession, currentSessionVersion);
+}
+
 export function useNeedsOnboarding() {
-  return useSyncExternalStore(subscribe, () => needsOnboarding);
+  return useSyncExternalStore(subscribeToSession, () => needsOnboarding);
 }
 
 export function useSignedIn() {
-  return useSyncExternalStore(subscribe, () => userId !== null);
+  return useSyncExternalStore(subscribeToSession, () => userId !== null);
 }
 
 export function useSessionReady() {
-  return useSyncExternalStore(subscribe, () => ready);
+  return useSyncExternalStore(subscribeToSession, () => ready);
 }

@@ -47,6 +47,7 @@ let mockParams: Record<string, string> = { id: 'p1' };
 // The screens render without a navigator here, so the router hooks they use are stubbed.
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
+  useIsFocused: () => true,
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
   useLocalSearchParams: () => mockParams,
   usePreventRemove: () => () => {},

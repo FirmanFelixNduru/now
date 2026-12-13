@@ -444,12 +444,25 @@ export async function fetchOwnUsername(): Promise<{
 export async function setFollowingAuthor(
   authorId: string,
   following: boolean,
+  expectedUserId?: string,
 ): Promise<{ error: CommunityError | null }> {
   const userId = currentUserId();
-  if (userId === null) return { error: 'network' };
-  const { error, status } = following
-    ? await supabase.from('follows').insert({ followee_id: authorId })
-    : await supabase.from('follows').delete().eq('follower_id', userId).eq('followee_id', authorId);
+  if (userId === null || (expectedUserId !== undefined && expectedUserId !== userId)) {
+    return { error: 'network' };
+  }
+  const { error, status } = expectedUserId !== undefined
+    ? await supabase.rpc('set_following_for_session', {
+        expected_user_id: expectedUserId,
+        target_user_id: authorId,
+        following,
+      })
+    : following
+      ? await supabase.from('follows').insert({ followee_id: authorId })
+      : await supabase.from('follows').delete().eq('follower_id', userId).eq('followee_id', authorId);
+  if (expectedUserId !== undefined && error?.code === '42501' && error.message === 'session_mismatch') {
+    return { error: 'network' };
+  }
+  if (expectedUserId !== undefined && error?.code === '22023') return { error: 'invalid' };
   if (error && error.code !== '23505') return { error: mapError(error, status) };
   return { error: null };
 }

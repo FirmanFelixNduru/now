@@ -88,6 +88,29 @@ describe('PostCard', () => {
 });
 
 describe('feed', () => {
+  it('ignores a block confirmation opened by a preceding session', async () => {
+    await mount(<Community />);
+    await press('Opsi utas raka.run');
+    await choose('Blokir raka.run');
+    fake.emit('SIGNED_IN', { user: { id: 'another-account' } });
+    await choose('Blokir');
+    expect(blockUser).not.toHaveBeenCalled();
+  });
+  it('does not alert or remove a card for a block result from a preceding session', async () => {
+    let finish = (_value: { error: 'network' }) => {};
+    blockUser.mockReturnValue(new Promise((done) => { finish = done; }));
+    await mount(<Community />);
+    await press('Opsi utas raka.run');
+    await choose('Blokir raka.run');
+    await choose('Blokir');
+    const calls = alert.mock.calls.length;
+    fake.emit('SIGNED_IN', { user: { id: 'another-account' } });
+    await act(async () => finish({ error: 'network' }));
+    expect(alert).toHaveBeenCalledTimes(calls);
+    expect(router.back).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(card('raka.run')).toHaveLength(1);
+  });
   it('offers report, block and cancel, and opens the report screen', async () => {
     await mount(<Community />);
     expect(button('Opsi utas dina.run')).toBeNull();

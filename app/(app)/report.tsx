@@ -6,7 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../src/components/ui/Button';
-import { currentUserId } from '../../src/features/auth/session';
+import { currentSessionVersion, currentUserId, useSessionVersion } from '../../src/features/auth/session';
 import {
   blockUser,
   fetchContentAuthor,
@@ -41,6 +41,11 @@ const isKind = (value: unknown): value is ReportKind =>
   value === 'profile';
 
 export default function ReportScreen() {
+  const session = useSessionVersion();
+  return <ReportForm key={session} session={session} />;
+}
+
+function ReportForm({ session }: { session: number }) {
   const { kind, id, then } = useLocalSearchParams<{ kind?: string; id?: string; then?: string }>();
   // Only messages; the block still needs a press on the button that says so.
   const thenBlock = kind === 'message' && then === 'block';
@@ -88,11 +93,12 @@ export default function ReportScreen() {
   }
 
   const send = async () => {
-    if (pending.current || !reason) return;
+    if (pending.current || !reason || currentSessionVersion() !== session) return;
     pending.current = true;
     setSending(true);
     setError(null);
     const result = await reportContent(kind, id, reason).catch(() => null);
+    if (currentSessionVersion() !== session) return;
     if (!result || result.error) {
       pending.current = false;
       setSending(false);
@@ -103,8 +109,10 @@ export default function ReportScreen() {
     const lookup = () => fetchContentAuthor(kind, id).catch(() => null);
     if (thenBlock) {
       const found = await lookup();
+      if (currentSessionVersion() !== session) return;
       if (found && found.userId !== currentUserId()) {
         const blocked = await blockUser(found.userId).catch(() => null);
+        if (currentSessionVersion() !== session) return;
         if (blocked && !blocked.error) {
           router.dismissTo('/messages');
           return;
@@ -115,7 +123,10 @@ export default function ReportScreen() {
     pending.current = false;
     setSending(false);
     setSent(true);
-    if (!thenBlock) setAuthor(await lookup());
+    if (!thenBlock) {
+      const found = await lookup();
+      if (currentSessionVersion() === session) setAuthor(found);
+    }
   };
 
   return (

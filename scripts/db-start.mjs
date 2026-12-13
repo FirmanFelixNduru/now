@@ -53,4 +53,15 @@ if (start.status !== 0) fail(start.stderr || 'supabase start failed.');
 if (published.length === 0) {
   stopAndFail('No published ports found, binding could not be verified.');
 }
+
+// The CLI seeds Realtime with public channels enabled and exposes no private-only setting.
+const privateRealtime = docker(
+  'exec', 'supabase_db_now', 'psql', '-X', '-U', 'supabase_admin', '-d', 'postgres',
+  '-v', 'ON_ERROR_STOP=1', '-qAtc',
+  "update _realtime.tenants set private_only = true where external_id = 'realtime-dev' returning private_only",
+);
+if (privateRealtime.status !== 0 || privateRealtime.stdout?.trim() !== 't') {
+  stopAndFail('Private-only Realtime could not be configured.');
+}
+
 console.log(`Supabase is running, bound to localhost only:\n${published.join('\n')}`);

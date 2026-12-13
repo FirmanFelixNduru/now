@@ -110,7 +110,7 @@ it.each([
   const buttons = alert.mock.calls.at(-1)?.[2] as AlertButton[];
   await act(async () => buttons.find((item) => item.text === 'Blokir')?.onPress?.());
 
-  expect(rec.calls.at(-1)).toEqual({ table: 'blocks', ops: [['insert', { blocked_id: AUTHOR }]] });
+  expect(rec.calls.at(-1)).toEqual({ table: 'rpc:set_blocking_for_session', ops: [['rpc', { expected_user_id: ME, target_user_id: AUTHOR, blocking: true }]] });
   expect(router.dismissTo).toHaveBeenCalledWith('/community');
 });
 

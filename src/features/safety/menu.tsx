@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { Alert, Pressable, StyleSheet } from 'react-native';
 
 import { colors, pressedOpacity } from '../../theme';
+import { currentSessionVersion } from '../auth/session';
 import { blockUser, type ReportKind } from './data';
 
 export const KIND_NOUN: Record<ReportKind, string> = {
@@ -17,39 +18,52 @@ export const KIND_NOUN: Record<ReportKind, string> = {
 
 // Asks first, then blocks; presses while a block is pending are ignored.
 export function useBlock(onBlocked: (authorId: string) => void) {
-  const pending = useRef(false);
+  const pending = useRef<number | null>(null);
+  const session = currentSessionVersion();
 
   const run = async (authorId: string) => {
-    if (pending.current) return;
-    pending.current = true;
+    if (pending.current === session || currentSessionVersion() !== session) return;
+    pending.current = session;
     const result = await blockUser(authorId).catch(() => null);
-    pending.current = false;
+    if (pending.current === session) pending.current = null;
+    if (currentSessionVersion() !== session) return;
     if (result && !result.error) onBlocked(authorId);
     else Alert.alert('Blokir', 'Belum bisa diblokir. Coba lagi.');
   };
 
   // `onReport` adds a third choice; Android alerts allow no more than three buttons.
   return (author: string, authorId: string, onReport?: () => void) => {
-    if (pending.current) return;
+    if (pending.current === session || currentSessionVersion() !== session) return;
     Alert.alert(
       `Blokir ${author}?`,
       `Kalian tidak akan saling melihat utas, balasan, story, dan pesan, dan berhenti saling mengikuti. ${author} tidak diberi tahu.`,
       [
         { text: 'Batal', style: 'cancel' },
         { text: 'Blokir', style: 'destructive', onPress: () => void run(authorId) },
-        ...(onReport ? [{ text: 'Laporkan dan blokir', onPress: onReport }] : []),
+        ...(onReport ? [{
+          text: 'Laporkan dan blokir',
+          onPress: () => {
+            if (currentSessionVersion() === session) onReport();
+          },
+        }] : []),
       ],
     );
   };
 }
 
 export function confirmUnblock(username: string, onConfirm: () => void) {
+  const session = currentSessionVersion();
   Alert.alert(
     `Buka blokir ${username}?`,
     'Kalian bisa saling melihat utas, story, dan pesan lagi. Follow sebelumnya tidak kembali.',
     [
       { text: 'Batal', style: 'cancel' },
-      { text: 'Buka blokir', onPress: onConfirm },
+      {
+        text: 'Buka blokir',
+        onPress: () => {
+          if (currentSessionVersion() === session) onConfirm();
+        },
+      },
     ],
   );
 }

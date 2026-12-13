@@ -337,9 +337,9 @@ describe('report a message', () => {
     await act(async () => alert?.[2]?.find((item) => item.text === 'Blokir')?.onPress?.());
 
     expect(router.dismissTo).toHaveBeenCalledWith('/messages');
-    expect(rec.calls.find((call) => call.table === 'blocks')?.ops[0]).toEqual([
-      'insert',
-      { blocked_id: SENDER },
+    expect(rec.calls.find((call) => call.table === 'rpc:set_blocking_for_session')?.ops[0]).toEqual([
+      'rpc',
+      { expected_user_id: `inbox-${account}`, target_user_id: SENDER, blocking: true },
     ]);
   });
 

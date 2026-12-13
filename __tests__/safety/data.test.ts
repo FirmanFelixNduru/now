@@ -1,14 +1,17 @@
 // F3-4 criterion 15: the real safety data layer against the recording Supabase.
 import * as data from '../../src/features/safety/data';
 import * as rec from '../helpers/recordingSupabase';
+import { refreshNotifications } from '../../src/features/notifications/data';
 
 jest.mock('../../src/lib/supabase', () => require('../helpers/recordingSupabase'));
+jest.mock('../../src/features/notifications/data', () => ({ refreshNotifications: jest.fn() }));
 
 const ID = '0c1d2e3f-0000-4000-8000-000000000001';
 const ME = '00000000-0000-4000-8000-000000000009';
 const lastCalls = () => rec.calls.map((call) => [call.table, ...call.ops]);
 
 beforeEach(() => {
+  jest.mocked(refreshNotifications).mockClear();
   rec.reset();
   rec.fake.reset();
   rec.fake.emit('SIGNED_IN', { user: { id: ME } });
@@ -17,8 +20,8 @@ afterEach(() => jest.restoreAllMocks());
 
 const writes = [
   ['reportContent', () => data.reportContent('post', ID, 'spam'), 'reports'],
-  ['blockUser', () => data.blockUser(ID), 'blocks'],
-  ['unblockUser', () => data.unblockUser(ID), 'blocks'],
+  ['blockUser', () => data.blockUser(ID), 'rpc:set_blocking_for_session'],
+  ['unblockUser', () => data.unblockUser(ID), 'rpc:set_blocking_for_session'],
 ] as const;
 
 it('offers the six reasons of 6.2 in order', () => {
@@ -43,17 +46,17 @@ describe('queries', () => {
     },
   );
 
-  it('blockUser inserts only blocked_id', async () => {
+  it('blockUser sends the initiating identity to the guarded RPC', async () => {
     expect(await data.blockUser(ID)).toEqual({ error: null });
-    expect(lastCalls()).toEqual([['blocks', ['insert', { blocked_id: ID }]]]);
+    expect(lastCalls()).toEqual([['rpc:set_blocking_for_session', ['rpc', { expected_user_id: ME, target_user_id: ID, blocking: true }]]]);
   });
 
   it('unblockUser deletes own row for that account; no row is success', async () => {
-    rec.answer('blocks', { data: [] });
+    rec.answer('rpc:set_blocking_for_session', { data: [] });
 
     expect(await data.unblockUser(ID)).toEqual({ error: null });
     expect(lastCalls()).toEqual([
-      ['blocks', ['delete'], ['eq', 'blocker_id', ME], ['eq', 'blocked_id', ID]],
+      ['rpc:set_blocking_for_session', ['rpc', { expected_user_id: ME, target_user_id: ID, blocking: false }]],
     ]);
   });
 
@@ -111,11 +114,22 @@ describe('error map', () => {
   it('23505 is success for report and block', async () => {
     const duplicate = { error: { code: '23505' }, status: 409 };
     rec.answer('reports', duplicate);
-    rec.answer('blocks', duplicate);
+    rec.answer('rpc:set_blocking_for_session', duplicate);
 
     expect((await data.reportContent('post', ID, 'spam')).error).toBeNull();
     expect((await data.blockUser(ID)).error).toBeNull();
   });
+});
+it.each([true, false])('maps session mismatch to network without invalidating the active cache (blocking: %s)', async (blocking) => {
+  rec.answer('rpc:set_blocking_for_session', { error: { code: '42501', message: 'session_mismatch' }, status: 403 });
+  expect(await (blocking ? data.blockUser(ID) : data.unblockUser(ID))).toEqual({ error: 'network' });
+  expect(refreshNotifications).not.toHaveBeenCalled();
+});
+it('ignores an old-session block completion', async () => {
+  const pending = data.blockUser(ID);
+  rec.fake.emit('SIGNED_IN', { user: { id: ID } });
+  expect(await pending).toEqual({ error: 'network' });
+  expect(refreshNotifications).not.toHaveBeenCalled();
 });
 
 it('reports an account as kind "profile" and never looks up its author', async () => {

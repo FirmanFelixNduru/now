@@ -1,389 +1,212 @@
-// F2-2 acceptance criterion 6 (docs/contracts/F2-2.md, section 8.1). It also covers what Jest can
-// show of font scaling and TalkBack (section 4.7): roles, labels, hidden decoration and sizes.
+// F6-1: committed feeds, snapshot acknowledgements, routing, retry and follow controls.
 import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Alert, StyleSheet, Text } from 'react-native';
-
+import { Alert, AppState, StyleSheet } from 'react-native';
 import NotificationsScreen from '../../app/(app)/notifications';
 import * as data from '../../src/features/notifications/data';
-import { colors, typography } from '../../src/theme';
+import { describeNotification } from '../../src/features/notifications/format';
+import { colors } from '../../src/theme';
+import { notificationFixtures } from '../helpers/notificationFixtures';
 import { fake } from '../helpers/fakeSupabase';
-
 jest.mock('@expo/vector-icons/Ionicons', () => {
-  const { createElement } = require('react');
-  const { View } = require('react-native');
-  return {
-    __esModule: true,
-    default: (props: { name: string }) =>
-      createElement(View, { ...props, testID: `icon-${props.name}` }),
-  };
+  const { createElement } = require('react'); const { View } = require('react-native');
+  return { __esModule:true, default:(props:{ name:string }) => createElement(View,{ ...props,testID:`icon-${props.name}` }) };
 });
-
-jest.mock('expo-router', () => ({
-  router: { back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn() },
+let mockFocused = true;
+jest.mock('expo-router',() => ({
+  router:{ back:jest.fn(),replace:jest.fn(),push:jest.fn(),canGoBack:jest.fn() }, useIsFocused:() => mockFocused,
 }));
-
-jest.mock('../../src/features/notifications/data', () => {
-  const actual = jest.requireActual('../../src/features/notifications/data');
-  return {
-    ...actual,
-    fetchNotifications: jest.fn(),
-    markAllRead: jest.fn(),
-    setFollowing: jest.fn(),
-  };
-});
-
-const actual = jest.requireActual<typeof data>('../../src/features/notifications/data');
-const fetchNotifications = jest.mocked(data.fetchNotifications);
-const markAllRead = jest.mocked(data.markAllRead);
-const setFollowing = jest.mocked(data.setFollowing);
-
-const LABELS = [
-  'Belum dibaca. raka.run menyukai utasmu. 5 menit lalu',
-  'Belum dibaca. sari.yoga mulai mengikutimu. 20 menit lalu',
-  'Belum dibaca. bima.lift membalas: "Pace-nya stabil, mantap!" 1 jam lalu',
-  'maya.swim dan 4 lainnya menyukai utasmu. 14 jam lalu',
-  'andi.cycling mulai mengikutimu. 15 jam lalu',
-];
-
-type Node = typeof screen.container;
-type Result = Awaited<ReturnType<typeof data.fetchNotifications>>;
-
-const nodes = (match: (node: Node) => boolean) => screen.container.queryAll(match);
-const style = (node: Node) => StyleSheet.flatten(node.props.style) ?? {};
-const textOf = (node: Node) => [node.props.children].flat().join('');
-const icons = () => nodes((node) => String(node.props.testID).startsWith('icon-'));
-const iconNames = () => icons().map((icon) => String(icon.props.testID).slice(5));
-const button = (name: string) => screen.getByRole('button', { name });
-const headers = () => screen.getAllByRole('header').map(textOf);
-
-function rowOf(label: string): Node {
-  let current = screen.getByLabelText(label).parent;
-  while (current && style(current).backgroundColor === undefined) current = current.parent;
-  if (!current) throw new Error('no row');
-  return current;
-}
-
-// Stands in for the Beranda badge.
-function Badge() {
-  return <Text testID="badge">{data.useUnreadCount()}</Text>;
-}
-const badge = () => textOf(screen.getByTestId('badge'));
-
-const open = () =>
-  render(
-    <>
-      <NotificationsScreen />
-      <Badge />
-    </>,
-  );
-
-let account = 0;
-let alert: jest.SpyInstance;
-
+jest.mock('../../src/features/notifications/data',() => ({
+  useNotifications:jest.fn(), markAllRead:jest.fn(), setFollowing:jest.fn(), refreshNotifications:jest.fn(), revalidateNotificationFeed:jest.fn(), isCurrentNotificationFeed:jest.fn(),
+}));
+const feed = jest.mocked(data.useNotifications);
+const mark = jest.mocked(data.markAllRead);
+const follow = jest.mocked(data.setFollowing);
+const refresh = jest.mocked(data.refreshNotifications);
+const button = (name:string) => screen.getByRole('button',{ name });
+const headers = () => screen.getAllByRole('header').map((node) => node.props.children);
+let rows: data.AppNotification[];
+let alert:jest.SpyInstance;
 beforeEach(() => {
-  jest.useFakeTimers();
-  jest.setSystemTime(new Date(2026, 11, 11, 9, 0));
-  fake.reset();
-  // A new account per test, so each one starts from the initial store.
-  fake.emit('SIGNED_IN', { user: { id: `user-${(account += 1)}` } });
-  jest.clearAllMocks();
-  fetchNotifications.mockReset().mockImplementation(actual.fetchNotifications);
-  markAllRead.mockReset().mockImplementation(actual.markAllRead);
-  setFollowing.mockReset().mockImplementation(actual.setFollowing);
-  alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  jest.useFakeTimers(); jest.setSystemTime(new Date(2026,11,11,9));
+  fake.reset(); fake.emit('SIGNED_IN',{ user:{ id:'user-a' } });
+  jest.clearAllMocks(); mockFocused=true; rows=notificationFixtures();
+  feed.mockReturnValue({ notifications:rows,error:null });
+  mark.mockResolvedValue({ error:null }); follow.mockResolvedValue({ error:null });
+  jest.mocked(data.isCurrentNotificationFeed).mockReturnValue(true);
+  alert=jest.spyOn(Alert,'alert').mockImplementation(() => {});
+  jest.replaceProperty(AppState,'currentState','active');
 });
-
-afterEach(() => {
-  jest.restoreAllMocks();
-  jest.useRealTimers();
+afterEach(() => { jest.restoreAllMocks(); jest.useRealTimers(); });
+it('revalidates every minute only while focused and active, and stops on unmount', async () => {
+  const revalidate = jest.mocked(data.revalidateNotificationFeed);
+  const view = await render(<NotificationsScreen />);
+  await act(async () => jest.advanceTimersByTimeAsync(59_999));
+  expect(revalidate).not.toHaveBeenCalled();
+  await act(async () => jest.advanceTimersByTimeAsync(1));
+  expect(revalidate).toHaveBeenCalledTimes(1);
+  jest.replaceProperty(AppState, 'currentState', 'background');
+  await act(async () => jest.advanceTimersByTimeAsync(120_000));
+  expect(revalidate).toHaveBeenCalledTimes(1);
+  jest.replaceProperty(AppState, 'currentState', 'active');
+  mockFocused = false; await view.rerender(<NotificationsScreen />);
+  await act(async () => jest.advanceTimersByTimeAsync(120_000));
+  expect(revalidate).toHaveBeenCalledTimes(1);
+  mockFocused = true; await view.rerender(<NotificationsScreen />);
+  await act(async () => jest.advanceTimersByTimeAsync(60_000));
+  expect(revalidate).toHaveBeenCalledTimes(2);
+  await view.unmount();
+  await act(async () => jest.advanceTimersByTimeAsync(120_000));
+  expect(revalidate).toHaveBeenCalledTimes(2);
 });
-
-describe('header', () => {
-  it('has the title and a 44 point "Kembali" button', async () => {
-    await open();
-
-    const title = screen.getByRole('header', { name: 'Notifikasi' });
-    expect(style(title)).toMatchObject({ fontWeight: '800', fontSize: 22 });
-    const back = button('Kembali');
-    expect(style(back).minWidth).toBeGreaterThanOrEqual(44);
-    expect(style(back).minHeight).toBeGreaterThanOrEqual(44);
-  });
-
-  it.each([
-    [true, 1, 0],
-    [false, 0, 1],
-  ])('goes back (history: %s)', async (canGoBack, backs, replaces) => {
-    jest.mocked(router.canGoBack).mockReturnValue(canGoBack);
-    await open();
-
-    await fireEvent.press(button('Kembali'));
-
-    expect(router.back).toHaveBeenCalledTimes(backs);
-    expect(router.replace).toHaveBeenCalledTimes(replaces);
-    if (replaces) expect(router.replace).toHaveBeenCalledWith('/');
-  });
+it('keeps title and accessible back button for deep links', async () => {
+  await render(<NotificationsScreen />);
+  expect(StyleSheet.flatten(button('Kembali').props.style).minHeight).toBeGreaterThanOrEqual(44);
+  expect(screen.getByRole('header',{ name:'Notifikasi' })).toBeTruthy();
+  jest.mocked(router.canGoBack).mockReturnValue(false);
+  await fireEvent.press(button('Kembali')); expect(router.replace).toHaveBeenCalledWith('/');
+  jest.mocked(router.canGoBack).mockReturnValue(true);
+  await fireEvent.press(button('Kembali')); expect(router.back).toHaveBeenCalled();
 });
-
-describe('list', () => {
-  it('shows "Belum dibaca" then "Kemarin" in the section style', async () => {
-    await open();
-
-    expect(headers()).toEqual(['Notifikasi', 'Belum dibaca', 'Kemarin']);
-    expect(screen.queryByText('Hari ini')).toBeNull();
-    for (const name of ['Belum dibaca', 'Kemarin']) {
-      expect(style(screen.getByRole('header', { name }))).toMatchObject({
-        ...typography.sectionTitle,
-        color: colors.text,
-      });
-    }
-  });
-
-  it('reads each row as one sentence with its age, in order', async () => {
-    await open();
-
-    const spoken = nodes((node) => / lalu$/.test(String(node.props.accessibilityLabel)));
-    expect(spoken.map((node) => node.props.accessibilityLabel)).toEqual(LABELS);
-    for (const node of spoken) {
-      // A single text element, never cut off.
-      expect(node.type).toBe('Text');
-      expect(node.props.numberOfLines).toBeUndefined();
-    }
-    expect(style(screen.getByText('5 mnt')).color).toBe(colors.textMuted);
-    expect(style(screen.getByText('raka.run')).fontWeight).toBe('700');
-  });
-
-  it('marks unread rows by background and filled icon, and hides the decoration', async () => {
-    await open();
-
-    expect(LABELS.map((label) => style(rowOf(label)).backgroundColor)).toEqual([
-      colors.surface,
-      colors.surface,
-      colors.surface,
-      colors.background,
-      colors.background,
-    ]);
-    expect(iconNames()).toEqual(['chevron-back', 'heart', 'chatbubble', 'heart-outline']);
-    for (const icon of icons()) {
-      expect(icon.props.accessible).toBe(false);
-      expect(icon.props.importantForAccessibility).toBe('no');
-    }
-    // Avatars: 44 point circles with an initial, hidden from the screen reader.
-    for (const initial of ['R', 'S', 'B', 'M', 'A']) {
-      const letter = screen.getByText(initial, { includeHiddenElements: true });
-      expect(style(letter.parent!)).toMatchObject({ width: 44, height: 44 });
-      expect(screen.queryByText(initial)).toBeNull();
-    }
-  });
-
-  it('has only "Kembali" and the two follow buttons; rows are not pressable', async () => {
-    await open();
-
-    expect(screen.getAllByRole('button').map((node) => node.props.accessibilityLabel)).toEqual([
-      'Kembali',
-      'Ikuti balik sari.yoga',
-      'Mengikuti andi.cycling',
-    ]);
-    for (const label of LABELS) {
-      const row = rowOf(label);
-      expect(row.props.accessibilityRole).toBeUndefined();
-      expect(row.props.onClick ?? row.props.onPress).toBeUndefined();
-      // Not grouped, so TalkBack can still reach the follow button inside.
-      expect(row.props.accessible).not.toBe(true);
-    }
-    expect(screen.getByText('Ikuti balik')).toBeTruthy();
-    expect(style(button('Ikuti balik sari.yoga'))).toMatchObject({
-      minHeight: 44,
-      backgroundColor: colors.primary,
-    });
-    expect(screen.getByText('Mengikuti')).toBeTruthy();
-    expect(style(button('Mengikuti andi.cycling'))).toMatchObject({
-      minHeight: 44,
-      backgroundColor: colors.background,
-      borderColor: colors.border,
-    });
-  });
-
-  it('adds no font scale limit beyond the avatar initial, and no fixed text height', async () => {
-    await open();
-
-    const capped = nodes((node) => node.props.maxFontSizeMultiplier !== undefined);
-    expect(capped.map(textOf)).toEqual(['R', 'S', 'B', 'M', 'A']);
-    expect(nodes((node) => node.props.allowFontScaling === false)).toEqual([]);
-    for (const node of nodes((candidate) => candidate.type === 'Text')) {
-      expect(style(node).height).toBeUndefined();
-      expect(style(node).maxHeight).toBeUndefined();
-    }
-  });
-
-  it('renders markup and links in a reply as plain text', async () => {
-    const excerpt = '<b>x</b> [klik](https://invalid.invalid)';
-    const base = await actual.fetchNotifications();
-    fetchNotifications.mockResolvedValue({
-      notifications: [{ ...base.notifications[2], excerpt }],
-      error: null,
-    });
-
-    await open();
-
-    const row = screen.getByLabelText(`Belum dibaca. bima.lift membalas: "${excerpt}" 1 jam lalu`);
-    expect(row.queryAll((node) => node.props.onPress !== undefined)).toEqual([]);
-    expect(screen.queryByRole('link')).toBeNull();
-  });
+it('shows unread before calendar sections and acknowledges concrete event snapshot once', async () => {
+  const view=await render(<NotificationsScreen />);
+  expect(headers()).toEqual(['Notifikasi','Belum dibaca','Kemarin']);
+  expect(mark).toHaveBeenCalledWith(['event-n1','event-n2','event-n3'],expect.any(Function));
+  expect(mark).toHaveBeenCalledTimes(1);
+  rows=rows.map((row) => ({ ...row,read:true,unreadEventIds:[] }));
+  feed.mockReturnValue({ notifications:rows,error:null });
+  await view.rerender(<NotificationsScreen />);
+  expect(headers()).toEqual(['Notifikasi','Belum dibaca','Kemarin']);
+  expect(mark).toHaveBeenCalledTimes(1);
 });
-
-describe('follow back', () => {
-  it('toggles both ways', async () => {
-    await open();
-
-    await fireEvent.press(button('Ikuti balik sari.yoga'));
-    expect(setFollowing).toHaveBeenLastCalledWith('n2', true);
-    expect(style(button('Mengikuti sari.yoga')).borderColor).toBe(colors.border);
-
-    await fireEvent.press(button('Mengikuti sari.yoga'));
-    expect(setFollowing).toHaveBeenLastCalledWith('n2', false);
-    expect(button('Ikuti balik sari.yoga')).toBeTruthy();
-    expect(button('Mengikuti andi.cycling')).toBeTruthy();
-    expect(alert).not.toHaveBeenCalled();
-  });
-
-  it('is busy while waiting and ignores a second press', async () => {
-    let resolve = () => {};
-    setFollowing.mockReturnValue(new Promise((done) => (resolve = () => done({ error: null }))));
-    await open();
-
-    // userEvent, not fireEvent: fireEvent would call Button's own onPress even while it is busy.
-    await userEvent.press(button('Ikuti balik sari.yoga'));
-    expect(button('Ikuti balik sari.yoga').props.accessibilityState).toMatchObject({ busy: true });
-    await userEvent.press(button('Ikuti balik sari.yoga'));
-    expect(setFollowing).toHaveBeenCalledTimes(1);
-    expect(button('Mengikuti andi.cycling').props.accessibilityState).toMatchObject({
-      busy: false,
-    });
-
-    await act(async () => resolve());
-    expect(button('Mengikuti sari.yoga').props.accessibilityState).toMatchObject({ busy: false });
-    // The same kind of press does get through once the button is idle.
-    await userEvent.press(button('Mengikuti sari.yoga'));
-    expect(setFollowing).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps the old state and says so when it fails', async () => {
-    setFollowing.mockResolvedValue({ error: 'network' });
-    await open();
-
-    await fireEvent.press(button('Ikuti balik sari.yoga'));
-
-    expect(button('Ikuti balik sari.yoga').props.accessibilityState).toMatchObject({
-      busy: false,
-    });
-    expect(alert.mock.calls).toEqual([['Notifikasi', 'Belum bisa diperbarui. Coba lagi.']]);
-  });
+it('acknowledges new event ids in an existing display group after next render', async () => {
+  const view=await render(<NotificationsScreen />);
+  feed.mockReturnValue({ notifications:[{ ...rows[0],unreadEventIds:['event-new'] }],error:null });
+  await view.rerender(<NotificationsScreen />);
+  expect(mark).toHaveBeenLastCalledWith(['event-new'],expect.any(Function));
+  expect(headers()).toEqual(['Notifikasi','Belum dibaca']);
 });
-
-describe('reading', () => {
-  it('clears the badge at once, then shows "Hari ini" on the next visit', async () => {
-    const view = await open();
-
-    expect(markAllRead).toHaveBeenCalledTimes(1);
-    expect(badge()).toBe('0');
-    expect(headers()).toEqual(['Notifikasi', 'Belum dibaca', 'Kemarin']);
-
-    // A re-render during the visit keeps the rows where they are.
-    await fireEvent.press(button('Ikuti balik sari.yoga'));
-    expect(headers()).toEqual(['Notifikasi', 'Belum dibaca', 'Kemarin']);
-    expect(screen.getAllByLabelText(/^Belum dibaca\./)).toHaveLength(3);
-
-    await view.unmount();
-    await open();
-
-    expect(headers()).toEqual(['Notifikasi', 'Hari ini', 'Kemarin']);
-    expect(screen.queryByLabelText(/^Belum dibaca\./)).toBeNull();
-    expect(iconNames()).toEqual([
-      'chevron-back',
-      'heart-outline',
-      'chatbubble-outline',
-      'heart-outline',
-    ]);
-    expect(button('Mengikuti sari.yoga')).toBeTruthy();
-  });
-
-  it('keeps the list when marking as read fails', async () => {
-    markAllRead.mockResolvedValue({ error: 'network' });
-
-    await open();
-
-    expect(badge()).toBe('3');
-    expect(screen.getByLabelText(LABELS[0])).toBeTruthy();
-    expect(alert).not.toHaveBeenCalled();
-  });
-
-  it('does not mark anything when the screen is left before the list arrives', async () => {
-    let resolve = (_result: Result) => {};
-    fetchNotifications.mockReturnValue(new Promise<Result>((done) => (resolve = done)));
-    const view = await open();
-    await view.unmount();
-
-    const loaded = await actual.fetchNotifications();
-    await act(async () => resolve(loaded));
-
-    expect(markAllRead).not.toHaveBeenCalled();
-  });
+it('does not acknowledge an inactive screen or unverified feed', async () => {
+  mockFocused=false;
+  const view=await render(<NotificationsScreen />); expect(mark).not.toHaveBeenCalled();
+  mockFocused=true; jest.mocked(data.isCurrentNotificationFeed).mockReturnValue(false);
+  await view.rerender(<NotificationsScreen />); expect(mark).not.toHaveBeenCalled();
 });
-
-describe('states', () => {
-  it('shows a labelled spinner under the header while loading', async () => {
-    fetchNotifications.mockReturnValue(new Promise<Result>(() => {}));
-
-    await open();
-
-    expect(screen.getByLabelText('Memuat notifikasi').props.accessible).toBe(true);
-    expect(screen.getByRole('header', { name: 'Notifikasi' })).toBeTruthy();
-    expect(markAllRead).not.toHaveBeenCalled();
-  });
-
-  it('says so when there is nothing', async () => {
-    fetchNotifications.mockResolvedValue({ notifications: [], error: null });
-
-    await open();
-
-    expect(screen.getByText('Belum ada notifikasi.')).toBeTruthy();
-    expect(screen.getByRole('header', { name: 'Notifikasi' })).toBeTruthy();
-    expect(screen.queryByLabelText('Memuat notifikasi')).toBeNull();
-  });
-
-  it('shows the error and loads again on "Coba lagi"', async () => {
-    fetchNotifications.mockResolvedValueOnce({ notifications: [], error: 'network' });
-    await open();
-
-    const message = screen.getByText('Notifikasi belum bisa dimuat.');
-    expect(message.props.accessibilityLiveRegion).toBe('polite');
-    expect(screen.getByRole('header', { name: 'Notifikasi' })).toBeTruthy();
-    expect(iconNames()).toEqual(['chevron-back', 'alert-circle']);
-    expect(icons()[1].props.accessible).toBe(false);
-    expect(markAllRead).not.toHaveBeenCalled();
-
-    let resolve = (_result: Result) => {};
-    fetchNotifications.mockReturnValueOnce(new Promise<Result>((done) => (resolve = done)));
-    await fireEvent.press(button('Coba lagi'));
-
-    expect(fetchNotifications).toHaveBeenCalledTimes(2);
-    expect(screen.getByLabelText('Memuat notifikasi')).toBeTruthy();
-
-    const loaded = await actual.fetchNotifications();
-    await act(async () => resolve(loaded));
-
-    expect(screen.getByLabelText(LABELS[0])).toBeTruthy();
-    expect(markAllRead).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows the error, not data, without a session', async () => {
-    fake.emit('SIGNED_OUT', null);
-
-    await open();
-
-    expect(screen.getByText('Notifikasi belum bisa dimuat.')).toBeTruthy();
-    expect(screen.queryByText('raka.run')).toBeNull();
-    expect(badge()).toBe('0');
-  });
+it('does not acknowledge while application is in background', async () => {
+  jest.replaceProperty(AppState,'currentState','background');
+  await render(<NotificationsScreen />); expect(mark).not.toHaveBeenCalled();
+});
+it('retains content on ack failure and retries only a new verified feed', async () => {
+  mark.mockResolvedValue({ error:'network' });
+  const view=await render(<NotificationsScreen />);
+  expect(screen.getByRole('button',{ name:/raka.run menyukai/ })).toBeTruthy();
+  expect(mark).toHaveBeenCalledTimes(1); expect(alert).not.toHaveBeenCalled();
+  feed.mockReturnValue({ notifications:rows,error:null });
+  await view.rerender(<NotificationsScreen />); expect(mark).toHaveBeenCalledTimes(2);
+});
+it('routes like/reply to post and follow to actor profile with separate follow action', async () => {
+  await render(<NotificationsScreen />);
+  for (const [pattern,target] of [[/raka.run menyukai/,'/post/post-n1'],[/bima.lift membalas/,'/post/post-n3'],[/sari.yoga mulai/,'/user/sari.yoga']] as const) {
+    await fireEvent.press(screen.getByRole('button',{ name:pattern }));
+    expect(router.push).toHaveBeenLastCalledWith(target);
+  }
+  jest.mocked(router.push).mockClear();
+  await fireEvent.press(button('Ikuti balik sari.yoga'));
+  expect(follow).toHaveBeenCalledWith('actor-n2',true); expect(router.push).not.toHaveBeenCalled();
+});
+it('exposes one complete spoken label per row and hides decorative icons and avatars', async () => {
+  await render(<NotificationsScreen />);
+  const labels = [
+    'Belum dibaca. raka.run menyukai utasmu. 5 menit lalu',
+    'Belum dibaca. sari.yoga mulai mengikutimu. 20 menit lalu',
+    'Belum dibaca. bima.lift membalas: "Pace-nya stabil, mantap!" 1 jam lalu',
+    'maya.swim dan 4 lainnya menyukai utasmu. 14 jam lalu',
+    'andi.cycling mulai mengikutimu. 15 jam lalu',
+  ];
+  const spoken = screen.container.queryAll((node) => / lalu$/.test(String(node.props.accessibilityLabel)));
+  expect(spoken.map((node) => node.props.accessibilityLabel)).toEqual(labels);
+  for (const label of labels) {
+    const row = screen.getByRole('button', { name: label });
+    expect(row.props.accessibilityHint).toBe(label.includes('mengikutimu') ? 'Buka profil' : 'Buka utas');
+    // The sibling follow action stays independently reachable by a screen reader.
+    expect(row.parent!.props.accessible).not.toBe(true);
+  }
+  const icons = screen.container.queryAll((node) => String(node.props.testID).startsWith('icon-'));
+  expect(icons.map((node) => node.props.testID)).toEqual([
+    'icon-chevron-back', 'icon-heart', 'icon-chatbubble', 'icon-heart-outline',
+  ]);
+  for (const icon of icons) {
+    expect(icon.props.accessible).toBe(false);
+    expect(icon.props.importantForAccessibility).toBe('no');
+  }
+  for (const initial of ['R', 'S', 'B', 'M', 'A']) {
+    expect(screen.queryByText(initial)).toBeNull();
+    const letter = screen.getByText(initial, { includeHiddenElements: true });
+    expect(StyleSheet.flatten(letter.parent!.props.style)).toMatchObject({ width: 44, height: 44 });
+  }
+});
+it('toggles follow and unfollow from the verified server state', async () => {
+  const view = await render(<NotificationsScreen />);
+  await fireEvent.press(button('Ikuti balik sari.yoga'));
+  expect(follow).toHaveBeenLastCalledWith('actor-n2', true);
+  feed.mockReturnValue({ notifications: rows.map((row) => row.id === 'n2' ? { ...row, followingActor: true } : row), error: null });
+  await view.rerender(<NotificationsScreen />);
+  expect(StyleSheet.flatten(button('Mengikuti sari.yoga').props.style).borderColor).toBe(colors.border);
+  await fireEvent.press(button('Mengikuti sari.yoga'));
+  expect(follow).toHaveBeenLastCalledWith('actor-n2', false);
+  feed.mockReturnValue({ notifications: rows, error: null });
+  await view.rerender(<NotificationsScreen />);
+  expect(button('Ikuti balik sari.yoga')).toBeTruthy();
+  expect(button('Mengikuti andi.cycling')).toBeTruthy();
+  expect(alert).not.toHaveBeenCalled();
+});
+it('renders full story text as plain text without a story or DM target', async () => {
+  const excerpt='<b>story</b> https://invalid.invalid ' + 's'.repeat(464);
+  const story={ ...rows[2],kind:'story_reply' as const,postId:null,excerpt };
+  feed.mockReturnValue({ notifications:[story],error:null });
+  await render(<NotificationsScreen />);
+  const label=screen.getByLabelText(`Belum dibaca. ${describeNotification(story)} 1 jam lalu`);
+  expect(label.type).toBe('Text'); expect(label.props.numberOfLines).toBeUndefined();
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.getAllByRole('button')).toHaveLength(1);
+  expect(describeNotification(story)).toContain('membalas story-mu');
+});
+it.each([false, true])('keeps follow state and alerts when mutation fails (following: %s)', async (followingActor) => {
+  feed.mockReturnValue({ notifications: [{ ...rows[1], followingActor }], error: null });
+  const label = `${followingActor ? 'Mengikuti' : 'Ikuti balik'} sari.yoga`;
+  follow.mockResolvedValue({ error:'network' }); await render(<NotificationsScreen />);
+  await fireEvent.press(button(label));
+  expect(follow).toHaveBeenLastCalledWith('actor-n2', !followingActor);
+  expect(button(label).props.accessibilityState.busy).toBe(false);
+  expect(alert).toHaveBeenCalledWith('Notifikasi','Belum bisa diperbarui. Coba lagi.');
+});
+it('blocks repeated follow requests while pending and clears busy on success', async () => {
+  let resolve=(_value:{ error:null }) => {};
+  follow.mockReturnValue(new Promise((done) => { resolve=done; }));
+  const view=await render(<NotificationsScreen />);
+  await userEvent.press(button('Ikuti balik sari.yoga'));
+  expect(button('Ikuti balik sari.yoga').props.accessibilityState.busy).toBe(true);
+  await userEvent.press(button('Ikuti balik sari.yoga')); expect(follow).toHaveBeenCalledTimes(1);
+  await act(async () => resolve({ error:null }));
+  feed.mockReturnValue({ notifications:rows.map((row) => row.id==='n2' ? { ...row,followingActor:true }:row),error:null });
+  await view.rerender(<NotificationsScreen />);
+  expect(button('Mengikuti sari.yoga').props.accessibilityState.busy).toBe(false);
+});
+it('provides a spinner, empty state and retry without acknowledging failures', async () => {
+  feed.mockReturnValue(null); const view=await render(<NotificationsScreen />);
+  expect(screen.getByLabelText('Memuat notifikasi')).toBeTruthy(); expect(mark).not.toHaveBeenCalled();
+  feed.mockReturnValue({ notifications:[],error:null }); await view.rerender(<NotificationsScreen />);
+  expect(screen.getByText('Belum ada notifikasi.')).toBeTruthy();
+  feed.mockReturnValue({ notifications:[],error:'network' }); await view.rerender(<NotificationsScreen />);
+  expect(screen.getByText('Notifikasi belum bisa dimuat.').props.accessibilityLiveRegion).toBe('polite');
+  refresh.mockClear(); await fireEvent.press(button('Coba lagi')); expect(refresh).toHaveBeenCalledTimes(1);
+  expect(mark).not.toHaveBeenCalled();
+});
+it('keeps unread monochrome styling and unrestricted font scaling', async () => {
+  await render(<NotificationsScreen />);
+  const content=screen.getByRole('button',{ name:/raka.run menyukai/ });
+  expect(StyleSheet.flatten(content.parent!.props.style).backgroundColor).toBe(colors.surface);
+  const texts=screen.container.queryAll((node) => node.type==='Text');
+  expect(texts.some((node) => node.props.allowFontScaling===false)).toBe(false);
+  expect(texts.some((node) => StyleSheet.flatten(node.props.style)?.maxHeight)).toBe(false);
 });

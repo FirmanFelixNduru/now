@@ -1,11 +1,11 @@
 // F2-2 acceptance criterion 2 (docs/contracts/F2-2.md, section 8.1).
-import { fetchNotifications, type AppNotification } from '../../src/features/notifications/data';
+import { type AppNotification } from '../../src/features/notifications/data';
 import {
   describeNotification,
   formatAge,
   groupNotifications,
 } from '../../src/features/notifications/format';
-import { fake } from '../helpers/fakeSupabase';
+import { notificationFixtures } from '../helpers/notificationFixtures';
 
 const NOW = new Date(2026, 11, 11, 9, 0);
 let items: AppNotification[];
@@ -13,9 +13,7 @@ let items: AppNotification[];
 beforeAll(async () => {
   jest.useFakeTimers();
   jest.setSystemTime(NOW);
-  fake.reset();
-  fake.emit('SIGNED_IN', { user: { id: 'user-a' } });
-  items = (await fetchNotifications()).notifications;
+  items = notificationFixtures();
 });
 afterAll(() => jest.useRealTimers());
 

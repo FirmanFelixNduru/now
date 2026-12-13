@@ -39,7 +39,8 @@
 - [x] F5-3 Kartu smartwatch dengan data dummy
 
 ## F6 — Notifikasi asli
-- [ ] F6-1 Sambungkan notifikasi Beranda: like, follow, balasan
+- [x] F6-1 Sambungkan notifikasi Beranda: like, follow, balasan
+  - Verifikasi laptop, audit keamanan, dan uji inti serta pemulihan foreground di HP diterima koordinator.
 - [ ] F6-2 Pengaturan notifikasi (di Profil)
 
 ## F7 — Perangkat asli (development build)
@@ -50,6 +51,7 @@
 ## F8 — Rilis
 - [ ] F8-1 Kebijakan privasi, hapus akun, build TestFlight dan Play Internal
   - Keterbatasan dari F3-3, bereskan sebelum rilis: saat batas waktu habis, permintaan yang tertahan bisa tetap tersimpan, lalu kirim ulang membuat utas atau story ganda.
+  - Untuk F6-1, aktifkan Realtime khusus kanal privat melalui konfigurasi lingkungan rilis. `scripts/db-start.mjs` hanya mengatur tenant Supabase lokal. Verifikasi bahwa kanal publik dan kanal privat milik akun lain ditolak, serta hanya penerima yang mendapat sinyal notifikasi.
 
 ## Nanti
 Program terstruktur, pembayaran, coaching 1-on-1, halaman komunitas coach.

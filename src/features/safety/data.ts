@@ -2,7 +2,8 @@
 // Never log: usernames and report reasons are personal data.
 import { supabase } from '../../lib/supabase';
 import { UUID } from '../../lib/uuid';
-import { currentUserId } from '../auth/session';
+import { currentSessionVersion, currentUserId } from '../auth/session';
+import { refreshNotifications } from '../notifications/data';
 
 export type ReportKind = 'post' | 'reply' | 'story' | 'message' | 'profile';
 export type ReportReason =
@@ -70,22 +71,30 @@ export async function fetchReportTarget(
     : { username: null, error: 'not_found' };
 }
 
-export async function blockUser(userId: string): Promise<{ error: SafetyError | null }> {
-  if (currentUserId() === null) return { error: 'network' };
-  if (!UUID.test(userId)) return { error: 'not_found' };
-  const { error, status } = await supabase.from('blocks').insert({ blocked_id: userId });
-  return { error: error && error.code !== '23505' ? mapError(error, status) : null };
+export function blockUser(userId: string): Promise<{ error: SafetyError | null }> {
+  return setBlocking(userId, true);
 }
 
-export async function unblockUser(userId: string): Promise<{ error: SafetyError | null }> {
+export function unblockUser(userId: string): Promise<{ error: SafetyError | null }> {
+  return setBlocking(userId, false);
+}
+
+async function setBlocking(userId: string, blocking: boolean): Promise<{ error: SafetyError | null }> {
   const me = currentUserId();
   if (me === null) return { error: 'network' };
-  const { error, status } = await supabase
-    .from('blocks')
-    .delete()
-    .eq('blocker_id', me)
-    .eq('blocked_id', userId);
-  return { error: error ? mapError(error, status) : null };
+  if (!UUID.test(userId)) return { error: blocking ? 'not_found' : 'invalid' };
+  const session = currentSessionVersion();
+  const { error, status } = await supabase.rpc('set_blocking_for_session', {
+    expected_user_id: me,
+    target_user_id: userId,
+    blocking,
+  });
+  if (currentSessionVersion() !== session) return { error: 'network' };
+  if (error?.code === '42501' && error.message === 'session_mismatch') return { error: 'network' };
+  if (error?.code === '22023') return { error: 'invalid' };
+  if (error && (error.code !== '23505' || !blocking)) return { error: mapError(error, status) };
+  refreshNotifications();
+  return { error: null };
 }
 
 export async function fetchBlockedUsers(): Promise<{

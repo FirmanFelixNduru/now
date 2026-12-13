@@ -19,7 +19,7 @@ jest.mock('@expo/vector-icons/Ionicons', () => {
   };
 });
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+jest.mock('expo-router', () => ({ router: { push: jest.fn() }, useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]) }));
 
 jest.mock('../../src/features/notifications/data', () => {
   const actual = jest.requireActual('../../src/features/notifications/data');

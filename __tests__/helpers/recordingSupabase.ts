@@ -84,6 +84,10 @@ export const supabase = {
         ops.push(['single']);
         return result;
       },
+      limit: (count: number) => {
+        ops.push(['limit', count]);
+        return result;
+      },
     });
   },
   storage: {

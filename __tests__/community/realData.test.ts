@@ -29,6 +29,20 @@ const signIn = (id = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`)
   uid = id;
   rec.fake.emit('SIGNED_IN', { user: { id } });
 };
+it.each([true, false])('uses the session guard for notification follow actions (following: %s)', async (following) => {
+  expect(await data.setFollowingAuthor(OTHER, following, uid)).toEqual({ error: null });
+  expect(rec.calls).toEqual([{ table: 'rpc:set_following_for_session', ops: [['rpc', {
+    expected_user_id: uid, target_user_id: OTHER, following,
+  }]] }]);
+});
+it('does not send a follow action for a mismatched initiating identity', async () => {
+  expect(await data.setFollowingAuthor(OTHER, true, OTHER)).toEqual({ error: 'network' });
+  expect(rec.calls).toEqual([]);
+});
+it('maps a server session mismatch to network', async () => {
+  rec.answer('rpc:set_following_for_session', { error: { code: '42501', message: 'session_mismatch' }, status: 403 });
+  expect(await data.setFollowingAuthor(OTHER, true, uid)).toEqual({ error: 'network' });
+});
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: POST,

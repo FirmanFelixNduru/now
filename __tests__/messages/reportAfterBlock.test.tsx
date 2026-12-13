@@ -155,8 +155,8 @@ describe('report.tsx with then=block', () => {
 
     await submit('Kirim laporan dan blokir');
 
-    expect(tables()).toEqual(['reports', 'messages', 'blocks']);
-    expect(rec.calls[2].ops[0]).toEqual(['insert', { blocked_id: SENDER }]);
+    expect(tables()).toEqual(['reports', 'messages', 'rpc:set_blocking_for_session']);
+    expect(rec.calls[2].ops[0]).toEqual(['rpc', { expected_user_id: ME, target_user_id: SENDER, blocking: true }]);
     expect(router.dismissTo).toHaveBeenCalledWith('/messages');
   });
 
@@ -173,7 +173,7 @@ describe('report.tsx with then=block', () => {
 
   it('offers "Blokir <username>" when the block fails, which then goes to /messages', async () => {
     rec.answer('messages', found);
-    rec.answer('blocks', { error: { code: 'XX000' }, status: 500 }, {});
+    rec.answer('rpc:set_blocking_for_session', { error: { code: 'XX000' }, status: 500 }, {});
     await open(params);
 
     await submit('Kirim laporan dan blokir');
@@ -198,7 +198,7 @@ describe('report.tsx with then=block', () => {
     expect(screen.getByText(NOT_BLOCKED)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Blokir / })).toBeNull();
     expect(button('Selesai')).toBeTruthy();
-    expect(tables()).not.toContain('blocks');
+    expect(tables()).not.toContain('rpc:set_blocking_for_session');
   });
 
   it('never blocks yourself', async () => {
@@ -207,7 +207,7 @@ describe('report.tsx with then=block', () => {
 
     await submit('Kirim laporan dan blokir');
 
-    expect(tables()).not.toContain('blocks');
+    expect(tables()).not.toContain('rpc:set_blocking_for_session');
     expect(screen.queryByRole('button', { name: /^Blokir / })).toBeNull();
   });
 
@@ -219,7 +219,7 @@ describe('report.tsx with then=block', () => {
 
     expect(screen.getByText(THANKS)).toBeTruthy();
     expect(screen.queryByText(NOT_BLOCKED)).toBeNull();
-    expect(tables()).not.toContain('blocks');
+    expect(tables()).not.toContain('rpc:set_blocking_for_session');
     expect(router.dismissTo).not.toHaveBeenCalled();
   });
 });

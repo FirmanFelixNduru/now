@@ -1,6 +1,6 @@
 // Beranda. Contract: docs/contracts/F2-1.md, section 5.
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +10,7 @@ import { Card } from '../../../src/components/ui/Card';
 import { IconBadgeButton } from '../../../src/components/ui/IconBadgeButton';
 import { fetchInstructors, fetchMyFirstName, type Instructor } from '../../../src/features/home/data';
 import { dayPart } from '../../../src/features/home/greeting';
-import { useUnreadCount } from '../../../src/features/notifications/data';
+import { refreshNotifications, useUnreadCount } from '../../../src/features/notifications/data';
 import { cardGradients, colors, radius, space, typography } from '../../../src/theme';
 
 // The 44pt greeting and 52pt name are already large; above this, words break mid-way.
@@ -18,6 +18,7 @@ const POSTER_MAX_SCALE = 1.5;
 
 export default function BerandaScreen() {
   const unread = useUnreadCount();
+  useFocusEffect(refreshNotifications);
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>

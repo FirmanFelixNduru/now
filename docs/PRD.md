@@ -42,6 +42,19 @@ Profil dasar dan rentang usia · aktivitas dan olahraga pilihan · wellness goal
   kartu kecil yang digeser ke samping (nama, olahraga).
 - Notifikasi: ikon lonceng di kanan atas dengan penanda jumlah belum dibaca (angka, bukan hanya
   warna); isinya like, follow baru, dan balasan.
+- Suka dikelompokkan per utas lintas hari. Pelaku terbaru yang terlihat mewakili grup dan suka baru
+  membuat grup kembali belum dibaca. Membatalkan suka atau follow menghilangkan notifikasinya.
+  Mengulangi tindakan setelah pembatalan membuat notifikasi baru.
+- Blokir di salah satu arah menyembunyikan notifikasi terkait. Suka dan balasan yang masih tersimpan
+  kembali dengan status baca semula jika semua blokir dibuka. Notifikasi follow lama tetap hilang.
+- Suka, follow, dan balasan utas mulai dicatat sejak F6-1 aktif. Balasan story lama yang masih
+  tersimpan masuk dengan waktu pengiriman asli dan status belum dibaca.
+- Ketuk suka atau balasan utas untuk membuka detail utas. Balasan utas menampilkan kutipan hingga
+  100 karakter. Ketuk follow untuk membuka profil pelaku. Aksi Ikuti balik tetap terpisah.
+- Balasan story tampil lengkap langsung dalam daftar privat penerima, maksimal 500 karakter,
+  termasuk setelah story melewati 24 jam selama balasannya masih tersimpan.
+- Aktivitas yang tiba saat daftar terbuka masuk ke “Belum dibaca” dan ditandai dibaca setelah
+  ditampilkan saat layar aktif. Penanda angka tetap mencakup aktivitas baru yang belum ditampilkan.
 
 ### 4. Community
 - Feed mirip Threads: teks, foto, video.
