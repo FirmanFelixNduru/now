@@ -44,19 +44,19 @@ Jika Gemini sendiri hampir limit (cek `agy usage`, baris "Gemini Models"; ambang
 
 Push, deploy, rilis, reset atau hapus data, menambah layanan berbayar, login atau memasukkan rahasia, mengubah `Concept.md`, `docs/PRD.md`, atau `docs/DESIGN.md`, dan pindah fase roadmap. Semua itu ditanyakan ke owner dengan bahasa sehari-hari.
 
-## Daftar tugas berjalan (diperbarui 13 Des 2026)
+## Daftar tugas berjalan (diperbarui 14 Des 2026)
 
-**Penulis aktif:** belum ada, menunggu penugasan berikutnya.
+**Penulis aktif:** -
 
 | ID | Pemegang | Tim asal | Status | Reset tim asal |
 |---|---|---|---|---|
-| F6-2 | GPT | GPT | belum dimulai (bagian permintaan F6 owner ke tim GPT) | - |
+| - | - | - | Tidak ada tugas aktif di semua tim (F6-1 dan F6-2 selesai) | - |
 
-- Tim Claude: tidak memegang tugas apa pun.
+- Tim Claude, GPT, dan Gemini: tidak memegang tugas apa pun.
 - F7 ke atas: belum ditugaskan, butuh persetujuan owner.
 
 ### Catatan
-- **F6-2:** belum ada catatan.
+- **F6-2 selesai (14 Des 2026):** Implementasi Rancangan A, seluruh gerbang mutu laptop (`typecheck`, `lint`, `npm test`, `npm run db:test`), audit independen (`qa-tester`, `security-reviewer`, `impeccable`), dan uji HP owner oleh koordinator telah lulus; dihapus dari daftar tugas berjalan. F7 ke atas menunggu izin owner.
 
 ## Template: Serah ke Gemini
 

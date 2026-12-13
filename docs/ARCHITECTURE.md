@@ -42,6 +42,7 @@ ke Supabase.
 ## Notifikasi
 - Baris `notifications` dibuat oleh database (trigger), bukan oleh klien.
 - Daftar di dalam aplikasi diperbarui lewat Supabase Realtime.
+- `notification_settings` menyimpan preferensi kategori (`like`, `follow`, `reply`, bawaan aktif) per akun untuk push mendatang (F7-1) dengan RLS pemilik, grant kolom minimal, dan RPC `set_notification_setting` (`SECURITY INVOKER`); tidak memengaruhi lonceng F6-1.
 - Push notification menyusul: butuh development build (Expo Notifications).
 
 ## Smartwatch

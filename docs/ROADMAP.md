@@ -41,7 +41,8 @@
 ## F6 — Notifikasi asli
 - [x] F6-1 Sambungkan notifikasi Beranda: like, follow, balasan
   - Verifikasi laptop, audit keamanan, dan uji inti serta pemulihan foreground di HP diterima koordinator.
-- [ ] F6-2 Pengaturan notifikasi (di Profil)
+- [x] F6-2 Pengaturan notifikasi (di Profil)
+  - Keputusan owner: Rancangan A ("Pemberitahuan HP nanti"); tiga sakelar (Suka, Pengikut baru, Balasan utas/story) bawaan aktif di Pengaturan Profil untuk push mendatang (F7-1), lonceng Beranda F6-1 tetap lengkap. Verifikasi laptop, audit QA/keamanan/`impeccable`, dan uji HP diterima koordinator.
 
 ## F7 — Perangkat asli (development build)
 - [ ] F7-1 Push notification

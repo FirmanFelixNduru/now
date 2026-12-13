@@ -10,6 +10,7 @@ import { fake } from '../helpers/fakeSupabase';
 
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn() },
+  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
 }));
 jest.mock('../../src/features/safety/data', () => {
   const actual = jest.requireActual('../helpers/fakeSafety');
