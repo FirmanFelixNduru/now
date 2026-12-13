@@ -32,6 +32,9 @@ Perubahan kecil (typo, satu file, perbaikan jelas) kerjakan sendiri tanpa sub-ag
 | `qa-tester` | tes dan verifikasi kriteria terima | `__tests__/`, `supabase/tests/` |
 | `security-reviewer` | audit (hanya membaca) | — |
 
+**Advisor** (`advisor`, hanya panduan): panggil hanya untuk keputusan sulit atau kesalahan yang sama dua
+kali gagal diperbaiki. Aturan dan cara panggil: `docs/ADVISOR.md` (eskalasi ke Fable nonaktif).
+
 ## Alur satu fitur
 1. `architect` menulis `docs/contracts/<ID>.md`.
 2. Kirim ringkasan kontrak ke penugas dan tunggu persetujuan.

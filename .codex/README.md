@@ -35,6 +35,8 @@ Keterbatasan terverifikasi: `orca bot list` dari sandbox read-only gagal EPERM m
 | qa-tester | gpt-6.1-sol | medium | .claude/agents/qa-tester.md |
 | security-reviewer | gpt-6.2-sol | high | .claude/agents/security-reviewer.md |
 
+Advisor (`gpt-6.3-astra` high, `.codex/agents/advisor.toml`) hanya dipanggil sesuai [docs/ADVISOR.md](../docs/ADVISOR.md).
+
 Maksimum dua anak aktif menghemat konteks/usage. Pemilihan ini bukan klaim harga relatif; pantau usage Plus aktual lewat cara di AGENTS.md. Astra 6.3 tidak dijadikan default.
 
 Enam skill jembatan ada di `.agents/skills` pada akar repo. Lima membaca sumber proyek `.claude/skills`; graphify membaca skill pengguna `~/.claude/skills/graphify`. Jembatan merupakan file kecil yang bisa disimpan Git, bukan junction Windows atau salinan isi skill. Graphify tetap ketergantungan mesin: di mesin baru minta owner menyediakan sumbernya bila belum ada.

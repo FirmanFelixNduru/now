@@ -11,6 +11,8 @@ Sebelum bekerja, baca seluruh `CLAUDE.md`. Itu sumber tunggal alur, pembagian di
 - Custom agent tidak dapat mengubah izin sandbox induk pada 0.177.3. Untuk `security-reviewer`, WAJIB sesi induk terpisah `codex -s read-only -a never`, lalu panggil custom agent di sana. Jangan menyebut audit dari induk writable sebagai baca-saja yang ditegakkan. Larangan menulis di peran adalah instruksi, bukan isolasi teknis direktori.
 - Hanya satu orkestrator (Claude ATAU GPT) boleh menulis di repo pada satu waktu. Pastikan penyerahan sebelum mulai; delegasi hanya dengan file tidak bertumpang tindih. Jangan mengedit file pekerjaan aktif pihak lain.
 
+- Advisor (Astra 6.3, hanya panduan): hanya untuk keputusan sulit atau kesalahan yang sama dua kali gagal diperbaiki, lewat perintah `exec` baca-saja di `docs/ADVISOR.md`. Ini pengecualian atas larangan Astra 6.3 di atas; batas usage tetap berlaku.
+
 ## Skill dan pengganti /fitur
 Skill jembatan ada di `.agents/skills/` dan membaca sumber asli, tanpa menyalin isinya. Pakai `$fitur F6` di prompt Codex sebagai pengganti `/fitur F6`; ini memulai alur fitur hanya jika owner memang memintanya. `$ARGUMENTS` pada sumber Claude berarti argumen prompt; arahan sub-agent Claude dipetakan ke TOML Codex. Jangan mengeksekusi slash command Claude sebagai shell.
 Baca `SKILL.md` sumber sebelum menerapkan, selesaikan referensi relatif terhadap folder sumber. `graphify` berasal dari skill pengguna Claude; jika tidak tersedia, laporkan dan minta izin sebelum memasang apa pun. Hanya orkestrator membangun/memperbarui graph.

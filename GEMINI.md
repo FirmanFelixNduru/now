@@ -51,6 +51,9 @@ Model peran diatur field `model` di `.agents/agents/*.md`, yang hanya menerima `
 - `security-reviewer` hanya bisa membaca berkas yang disebut (tidak bisa mencari, melihat daftar folder, atau menjalankan perintah): simpan diff ke file sementara dan beri daftar path lengkap yang harus diperiksa.
 - Hanya model Gemini, untuk sesi ini dan semua agen. Jangan memakai model Claude atau GPT yang ada di Antigravity.
 
+## Advisor
+Hanya untuk keputusan sulit atau kesalahan yang sama dua kali gagal diperbaiki. Gemini 4 Carbon `high`, hanya panduan, diluncurkan terpisah (bukan `invoke_subagent`). Aturan dan perintah persisnya: `docs/ADVISOR.md`.
+
 ## Gerbang mutu
 Tugas baru boleh disebut selesai jika semua yang berlaku lulus. Alur lengkapnya: "Alur satu fitur" di `CLAUDE.md`.
 
