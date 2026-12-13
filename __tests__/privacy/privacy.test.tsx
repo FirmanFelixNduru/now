@@ -46,6 +46,8 @@ function expectAllRequiredPrivacyCopy() {
   expect(
     screen.getByText(/aplikasi sosial media olahraga now pada versi prototipe lokal/i),
   ).toBeTruthy();
+  expect(screen.getByText(/token notifikasi perangkat \(FCM\)/i)).toBeTruthy();
+  expect(screen.getByText(/tanpa menyertakan teks balasan privat/i)).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Pesan pribadi (DM)' })).toBeTruthy();
   expect(
     screen.getByText(/tidak terenkripsi ujung-ke-ujung \(end-to-end encrypted\)/i),

@@ -12,6 +12,7 @@
     "android": {
       "package": "id.now.app",
       "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_TOTAL_CALORIES_BURNED",
         "android.permission.health.READ_EXERCISE"
@@ -37,6 +38,14 @@
       "expo-asset",
       "expo-font",
       "expo-secure-store",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#000000",
+          "defaultChannel": "now_activity"
+        }
+      ],
       "react-native-health-connect",
       "./scripts/with-health-rationale.cjs",
       [

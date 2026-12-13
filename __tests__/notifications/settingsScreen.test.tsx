@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { Alert, AppState, StyleSheet, type AppStateStatus } from 'react-native';
 
 import SettingsScreen from '../../app/(app)/settings';
+import * as pushRuntime from '../../src/features/notifications/pushRuntime';
+import * as pushTokens from '../../src/features/notifications/pushTokens';
 import {
   ACCOUNT_A_ID,
   ACCOUNT_B_ID,
@@ -117,11 +119,7 @@ describe('SettingsScreen (F6-2)', () => {
 
     expect(screen.getByRole('header', { name: 'Pengaturan' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Notifikasi di HP' })).toBeTruthy();
-    expect(
-      screen.getByText(
-        'Pilihan ini berlaku saat pemberitahuan di HP tersedia nanti. Aktivitas tetap muncul di lonceng Beranda.',
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(/Aktivitas tetap muncul di lonceng Beranda\./)).toBeTruthy();
     expect(screen.getByText('Balasan utas dan story')).toBeTruthy();
 
     const likeSwitch = switchByName('Suka');
@@ -564,5 +562,150 @@ describe('SettingsScreen (F6-2)', () => {
     );
 
     await third.unmount();
+  });
+});
+
+describe('SettingsScreen Push Status (F7-1)', () => {
+  const VALID_FCM = 'fcm_android_token_settings_test_1234567890abcdef_ABCDEF';
+
+  it('does not auto-prompt OS permission on mount and requests explicitly on button press', async () => {
+    const getPerm = jest
+      .spyOn(pushRuntime, 'getPushPermissionState')
+      .mockResolvedValue({ status: 'undetermined', canAskAgain: true });
+    const reqPerm = jest
+      .spyOn(pushRuntime, 'requestPushPermission')
+      .mockResolvedValue({ status: 'granted', canAskAgain: true });
+    jest
+      .spyOn(pushRuntime, 'acquireNativeFcmToken')
+      .mockResolvedValue({ status: 'unconfigured', token: null });
+    const sendLocal = jest
+      .spyOn(pushRuntime, 'scheduleLocalTestNotification')
+      .mockResolvedValue(true);
+
+    await openScreen();
+
+    expect(getPerm).toHaveBeenCalled();
+    expect(reqPerm).not.toHaveBeenCalled();
+    expect(screen.getByText('Izin notifikasi HP belum diberikan.')).toBeTruthy();
+
+    await fireEvent.press(buttonByName('Izinkan notifikasi'));
+    await flush();
+
+    expect(reqPerm).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Izin notifikasi di perangkat ini aktif.')).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Pengiriman pemberitahuan HP menunggu konfigurasi proyek Firebase gratis\./,
+      ),
+    ).toBeTruthy();
+
+    // __DEV__ local test notification button triggers scheduleLocalTestNotification.
+    await fireEvent.press(buttonByName('Uji notifikasi lokal'));
+    await flush();
+    expect(sendLocal).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Contoh notifikasi lokal dikirim\./)).toBeTruthy();
+  });
+
+  it('shows open-settings action when denied permanently and revokes token if OS permission is revoked on foreground return', async () => {
+    const getPerm = jest
+      .spyOn(pushRuntime, 'getPushPermissionState')
+      .mockResolvedValueOnce({ status: 'granted', canAskAgain: true })
+      .mockResolvedValue({ status: 'denied', canAskAgain: false });
+    jest
+      .spyOn(pushRuntime, 'acquireNativeFcmToken')
+      .mockResolvedValue({ status: 'ready', token: VALID_FCM });
+    const registerSpy = jest
+      .spyOn(pushTokens, 'registerPushToken')
+      .mockResolvedValue({ registered: true, updatedAt: '2026-12-14T00:00:00Z', error: null });
+    const revokeSpy = jest
+      .spyOn(pushTokens, 'revokePushToken')
+      .mockResolvedValue({ revoked: true, error: null });
+    const openSpy = jest
+      .spyOn(pushRuntime, 'openDeviceNotificationSettings')
+      .mockResolvedValue(true);
+
+    await openScreen();
+    expect(registerSpy).toHaveBeenCalledWith(ACCOUNT_A_ID, VALID_FCM, 'android');
+    expect(screen.getByText('Pemberitahuan HP aktif di perangkat ini.')).toBeTruthy();
+
+    // User revokes notification permission in Android Settings, then returns to app.
+    await emitAppState('active');
+    expect(getPerm).toHaveBeenCalled();
+    expect(revokeSpy).toHaveBeenCalledWith(ACCOUNT_A_ID);
+    expect(
+      screen.getByText('Notifikasi HP dinonaktifkan di pengaturan perangkat.'),
+    ).toBeTruthy();
+
+    await fireEvent.press(buttonByName('Buka pengaturan perangkat'));
+    expect(openSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows retry button when FCM token sync fails and recovers on retry', async () => {
+    jest
+      .spyOn(pushRuntime, 'getPushPermissionState')
+      .mockResolvedValue({ status: 'granted', canAskAgain: true });
+    jest
+      .spyOn(pushRuntime, 'acquireNativeFcmToken')
+      .mockResolvedValue({ status: 'ready', token: VALID_FCM });
+    const registerSpy = jest
+      .spyOn(pushTokens, 'registerPushToken')
+      .mockResolvedValueOnce({ registered: false, updatedAt: null, error: 'network' })
+      .mockResolvedValue({ registered: true, updatedAt: '2026-12-14T00:00:00Z', error: null });
+
+    await openScreen();
+    expect(screen.getByText('Perangkat belum bisa didaftarkan.')).toBeTruthy();
+
+    await fireEvent.press(buttonByName('Coba lagi daftar notifikasi'));
+    await flush();
+    expect(registerSpy).toHaveBeenCalled();
+    expect(screen.getByText('Pemberitahuan HP aktif di perangkat ini.')).toBeTruthy();
+  });
+
+  it('falls back safely in Expo Go without crashing and keeps F6-2 switches usable', async () => {
+    jest
+      .spyOn(pushRuntime, 'getPushPermissionState')
+      .mockResolvedValue({ status: 'expo_go', canAskAgain: false });
+
+    await openScreen();
+    expect(
+      screen.getByText('Pemberitahuan HP memerlukan build Android terpasang.'),
+    ).toBeTruthy();
+    expect(switchByName('Suka').props.accessibilityState.checked).toBe(true);
+  });
+
+  it('shows Izinkan notifikasi when denied with canAskAgain=true and hides local test button when __DEV__ is false', async () => {
+    jest
+      .spyOn(pushRuntime, 'getPushPermissionState')
+      .mockResolvedValue({ status: 'denied', canAskAgain: true });
+    jest
+      .spyOn(pushTokens, 'revokePushToken')
+      .mockResolvedValue({ revoked: false, error: null });
+
+    const deniedView = await openScreen();
+    expect(buttonByName('Izinkan notifikasi')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Buka pengaturan perangkat' })).toBeNull();
+    await deniedView.unmount();
+
+    const prevDev = (globalThis as { __DEV__?: boolean }).__DEV__;
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+    try {
+      jest
+        .spyOn(pushRuntime, 'getPushPermissionState')
+        .mockResolvedValue({ status: 'granted', canAskAgain: true });
+      jest
+        .spyOn(pushRuntime, 'acquireNativeFcmToken')
+        .mockResolvedValue({ status: 'unconfigured', token: null });
+
+      const prodView = await openScreen();
+      expect(
+        screen.getByText(
+          /Pengiriman pemberitahuan HP menunggu konfigurasi proyek Firebase gratis\./,
+        ),
+      ).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Uji notifikasi lokal' })).toBeNull();
+      await prodView.unmount();
+    } finally {
+      (globalThis as { __DEV__?: boolean }).__DEV__ = prevDev;
+    }
   });
 });

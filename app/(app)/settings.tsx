@@ -1,4 +1,4 @@
-// Settings. Contracts: docs/contracts/F5-1.md §4.3 and docs/contracts/F6-2.md §5.
+// Settings. Contracts: docs/contracts/F5-1.md §4.3, docs/contracts/F6-2.md §5, docs/contracts/F7-1.md §5.1.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../src/components/ui/Button';
+import { Card } from '../../src/components/ui/Card';
 import { signOut, useSessionVersion } from '../../src/features/auth/session';
 import { HealthSettingsSection } from '../../src/features/health/HealthCard';
 import type { NotificationCategory } from '../../src/features/notifications/settings';
@@ -22,6 +23,10 @@ import {
   useNotificationSettings,
   type CategoryStatus,
 } from '../../src/features/notifications/useNotificationSettings';
+import {
+  usePushNotifications,
+  type PushDeliveryState,
+} from '../../src/features/notifications/usePushNotifications';
 import { ScreenHeader } from '../../src/features/profile/ScreenHeader';
 import { decorative } from '../../src/features/search/parts';
 import { colors, pressedOpacity, space, typography } from '../../src/theme';
@@ -35,6 +40,49 @@ const CATEGORIES: readonly {
   { key: 'follow', label: 'Pengikut baru' },
   { key: 'reply', label: 'Balasan', subtitle: 'Balasan utas dan story' },
 ];
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+const PUSH_COPY: Record<
+  Exclude<PushDeliveryState, 'loading'>,
+  { icon: IconName; title: string; note: string }
+> = {
+  undetermined: {
+    icon: 'notifications-outline',
+    title: 'Izin notifikasi HP belum diberikan.',
+    note: 'Aktifkan izin agar perangkat ini siap menerima pemberitahuan. Aktivitas tetap muncul di lonceng Beranda.',
+  },
+  denied: {
+    icon: 'notifications-off-outline',
+    title: 'Notifikasi HP dinonaktifkan di pengaturan perangkat.',
+    note: 'Aktifkan izin di Pengaturan perangkat jika ingin menerima pemberitahuan. Aktivitas tetap muncul di lonceng Beranda.',
+  },
+  granted_unconfigured: {
+    icon: 'information-circle-outline',
+    title: 'Izin notifikasi di perangkat ini aktif.',
+    note: 'Pengiriman pemberitahuan HP menunggu konfigurasi proyek Firebase gratis. Aktivitas tetap muncul di lonceng Beranda.',
+  },
+  granted_registered: {
+    icon: 'checkmark-circle-outline',
+    title: 'Pemberitahuan HP aktif di perangkat ini.',
+    note: 'Aktivitas tetap muncul di lonceng Beranda.',
+  },
+  granted_sync_failed: {
+    icon: 'alert-circle-outline',
+    title: 'Perangkat belum bisa didaftarkan.',
+    note: 'Coba lagi beberapa saat lagi. Aktivitas tetap muncul di lonceng Beranda.',
+  },
+  expo_go: {
+    icon: 'information-circle-outline',
+    title: 'Pemberitahuan HP memerlukan build Android terpasang.',
+    note: 'Pilihan kategori tetap tersimpan untuk akunmu. Aktivitas tetap muncul di lonceng Beranda.',
+  },
+  unsupported: {
+    icon: 'information-circle-outline',
+    title: 'Pemberitahuan HP memerlukan build Android terpasang.',
+    note: 'Pilihan kategori tetap tersimpan untuk akunmu. Aktivitas tetap muncul di lonceng Beranda.',
+  },
+};
 
 const confirmSignOut = () =>
   Alert.alert('Keluar', 'Keluar dari akun ini?', [
@@ -50,7 +98,10 @@ export default function SettingsScreen() {
       <ScreenHeader title="Pengaturan" />
       <ScrollView contentContainerStyle={styles.list}>
         <NotificationSettingsSection key={session} />
-        <HealthSettingsSection key={`health-${session}`} />
+        <View style={styles.divider} />
+        <View style={styles.healthSection}>
+          <HealthSettingsSection key={`health-${session}`} />
+        </View>
         <View style={styles.divider} />
         <Row icon="ban-outline" label="Akun yang diblokir" onPress={() => router.push('/blocked')} />
         <Row
@@ -70,6 +121,97 @@ export default function SettingsScreen() {
   );
 }
 
+function PushStatusCard() {
+  const {
+    state,
+    canAskAgain,
+    busy,
+    testMessage,
+    requestPermission,
+    openSettings,
+    retrySync,
+    sendLocalTest,
+  } = usePushNotifications();
+
+  if (state === 'loading') {
+    return (
+      <View style={styles.pushWrap}>
+        <Card tone="surface" style={styles.pushCard}>
+          <View style={styles.pushHeading}>
+            <ActivityIndicator size="small" color={colors.text} {...decorative} />
+            <Text accessibilityLiveRegion="polite" style={styles.pushNote}>
+              Memeriksa status notifikasi perangkat…
+            </Text>
+          </View>
+        </Card>
+      </View>
+    );
+  }
+
+  const copy = PUSH_COPY[state];
+
+  return (
+    <View style={styles.pushWrap}>
+      <Card tone="surface" style={styles.pushCard}>
+        <View style={styles.pushHeading}>
+          <Ionicons name={copy.icon} size={20} color={colors.text} {...decorative} />
+          <Text accessibilityLiveRegion="polite" style={styles.pushTitle}>
+            {copy.title}
+          </Text>
+        </View>
+        <Text style={styles.pushNote}>{copy.note}</Text>
+
+        {state === 'undetermined' ? (
+          <Button
+            label="Izinkan notifikasi"
+            variant="primary"
+            loading={busy}
+            onPress={requestPermission}
+          />
+        ) : state === 'denied' ? (
+          canAskAgain ? (
+            <Button
+              label="Izinkan notifikasi"
+              variant="secondary"
+              loading={busy}
+              onPress={requestPermission}
+            />
+          ) : (
+            <Button
+              label="Buka pengaturan perangkat"
+              variant="secondary"
+              disabled={busy}
+              onPress={openSettings}
+            />
+          )
+        ) : state === 'granted_sync_failed' ? (
+          <Button
+            label="Coba lagi"
+            accessibilityLabel="Coba lagi daftar notifikasi"
+            variant="secondary"
+            loading={busy}
+            onPress={retrySync}
+          />
+        ) : state === 'granted_unconfigured' && __DEV__ ? (
+          <View style={styles.devTestWrap}>
+            <Button
+              label="Uji notifikasi lokal"
+              variant="secondary"
+              loading={busy}
+              onPress={sendLocalTest}
+            />
+            {testMessage ? (
+              <Text accessibilityLiveRegion="polite" style={styles.pushNote}>
+                {testMessage}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </Card>
+    </View>
+  );
+}
+
 function NotificationSettingsSection() {
   const { settings, loading, loadError, statusByCategory, reload, toggle, retry } =
     useNotificationSettings();
@@ -79,10 +221,7 @@ function NotificationSettingsSection() {
       <Text accessibilityRole="header" style={styles.sectionTitle}>
         Notifikasi di HP
       </Text>
-      <Text style={styles.sectionNote}>
-        Pilihan ini berlaku saat pemberitahuan di HP tersedia nanti. Aktivitas tetap muncul di
-        lonceng Beranda.
-      </Text>
+      <PushStatusCard />
 
       {loading && !settings ? (
         <View style={styles.stateRow}>
@@ -105,7 +244,7 @@ function NotificationSettingsSection() {
             </Text>
           </View>
           <View style={styles.retryAction}>
-            <Button label="Coba lagi" variant="secondary" size="sm" onPress={reload} />
+            <Button label="Coba lagi" variant="secondary" onPress={reload} />
           </View>
         </View>
       ) : settings ? (
@@ -240,12 +379,36 @@ const styles = StyleSheet.create({
     color: colors.text,
     paddingHorizontal: space.xl,
   },
-  sectionNote: {
+  pushWrap: {
+    paddingHorizontal: space.xl,
+    paddingTop: space.sm,
+    paddingBottom: space.xs,
+  },
+  pushCard: {
+    gap: space.sm,
+  },
+  pushHeading: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.sm,
+  },
+  pushTitle: {
+    ...typography.label,
+    fontWeight: '700',
+    color: colors.text,
+    flex: 1,
+  },
+  pushNote: {
     ...typography.caption,
     color: colors.textMuted,
+    flexShrink: 1,
+  },
+  devTestWrap: {
+    gap: space.sm,
+  },
+  healthSection: {
     paddingHorizontal: space.xl,
-    paddingTop: space.xs,
-    paddingBottom: space.sm,
+    paddingVertical: space.md,
   },
   stateRow: {
     flexDirection: 'row',

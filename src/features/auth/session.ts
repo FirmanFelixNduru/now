@@ -22,6 +22,8 @@ let needsOnboarding = false;
 let pendingSignUp = false;
 let userChanges = 0;
 const listeners = new Set<() => void>();
+const beforeSignOutHandlers = new Set<(uid: string) => Promise<void>>();
+const BEFORE_SIGN_OUT_BUDGET_MS = 2500;
 
 // All values change before one notification, so the route guards never see a half-updated set.
 function setSession(nextUserId: string | null, nextNeedsOnboarding: boolean) {
@@ -42,6 +44,13 @@ export function subscribeToSession(listener: () => void) {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
+  };
+}
+
+export function registerBeforeSignOut(handler: (uid: string) => Promise<void>) {
+  beforeSignOutHandlers.add(handler);
+  return () => {
+    beforeSignOutHandlers.delete(handler);
   };
 }
 
@@ -81,6 +90,21 @@ export async function signUp({ name, username, email, password }: SignUpInput): 
 
 export async function signOut(): Promise<void> {
   const before = userChanges;
+  const activeUserId = userId;
+  if (activeUserId && beforeSignOutHandlers.size > 0) {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const work = Promise.allSettled(
+      Array.from(beforeSignOutHandlers, (handler) =>
+        Promise.resolve().then(() => handler(activeUserId)),
+      ),
+    ).then(() => undefined);
+    const budget = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, BEFORE_SIGN_OUT_BUDGET_MS);
+    });
+    await Promise.race([work, budget]);
+    if (timer !== null) clearTimeout(timer);
+  }
+  if (userChanges !== before) return;
   try {
     await supabase.auth.signOut({ scope: 'local' });
   } catch {

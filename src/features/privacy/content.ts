@@ -28,7 +28,7 @@ export const PRIVACY_SECTIONS: readonly PrivacySection[] = [
       'Akun dan profil publik: username, nama tampilan, bio, olahraga favorit, pencapaian, serta label resmi akun (seperti Coach atau Partner bila ditetapkan).',
       'Data personalisasi privat: rentang usia, wellness goals, dan topik yang diminati untuk menyesuaikan pengalamanmu tanpa ditampilkan ke pengguna lain.',
       'Konten dan interaksi: utas, story 24 jam, suka, balasan, balasan story privat, daftar akun yang diikuti, dan daftar akun yang kamu blokir.',
-      'Notifikasi dan preferensi notifikasi HP: catatan aktivitas interaksi di aplikasi serta pilihan kategori notifikasi yang kamu aktifkan di pengaturan.',
+      'Notifikasi, preferensi, dan token perangkat: catatan aktivitas interaksi di aplikasi, pilihan kategori notifikasi yang kamu aktifkan, serta token notifikasi perangkat (FCM) jika kamu mengizinkan pemberitahuan HP. Token perangkat dipakai hanya untuk mengirim pemberitahuan tanpa menyertakan teks balasan privat, dan dihapus saat kamu keluar atau menghapus akun.',
       'Foto dan video tanpa lokasi: sebelum berkas diunggah, aplikasi menghapus metadata lokasi EXIF/GPS pada foto dan kotak lokasi standar pada video langsung di perangkatmu. Namun, kamera aksi atau drone tertentu dapat menyematkan telemetri di dalam aliran video yang tidak selalu terjangkau oleh penghapusan metadata standar.',
     ],
   },

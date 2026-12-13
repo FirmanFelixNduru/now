@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { useNeedsOnboarding, useSessionReady, useSignedIn } from '../src/features/auth/session';
+import { usePushDeepLink } from '../src/features/notifications/usePushDeepLink';
 
 export const unstable_settings = { anchor: '(app)' };
 
@@ -13,6 +14,8 @@ export default function RootLayout() {
   const ready = useSessionReady();
   const signedIn = useSignedIn();
   const onboarding = useNeedsOnboarding();
+
+  usePushDeepLink();
 
   useEffect(() => {
     if (ready) SplashScreen.hide();
