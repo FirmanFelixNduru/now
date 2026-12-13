@@ -97,3 +97,6 @@ bot. Jika pengiriman gagal, laporkan ke user.
 - **caveman:** hanya untuk brief dan laporan antar-agent. Pesan kepada user, teks di aplikasi,
   dokumen, komentar kode, dan peringatan keamanan ditulis normal.
 - Perintah `/fitur <ID>` tetap dipakai untuk mengerjakan item roadmap.
+
+## Serah terima saat limit
+Sebelum memulai atau melanjutkan tugas, baca `docs/HANDOFF.md`. Di sana ditentukan pemegang tiap tugas yang belum selesai; tim Claude hanya mengerjakan dan melaporkan tugas yang dipegang Claude, dan menyerahkannya ke tim Gemini saat limit.

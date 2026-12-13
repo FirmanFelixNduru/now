@@ -32,3 +32,7 @@ Tanyakan OWNER dahulu untuk layanan berbayar, deploy/git push, reset database at
 Periksa sisa usage sebelum delegasi dan tiap batas tahap dengan `orca account list --json`: baca `result.rateLimits.codex.session` dan `.weekly`, terutama `usedPercent` dan `resetDescription`; sisa = 100 - usedPercent. Periksa `status`, `error`, dan `updatedAt` agar tidak memakai pembacaan gagal/usang. Jangan mencetak seluruh account JSON karena memuat metadata akun. Alternatif: /status atau panel Orca. Jika sisa usage salah satu batas aktif <=5%, hentikan dispatch dan penulisan, simpan handoff singkat, lapor terhenti, tunggu reset; jangan pindah akun atau memakai API berbayar. Jika semua cara gagal, minta pembacaan koordinator/owner dan jangan mengarang angka. Lanjut hanya setelah reset terkonfirmasi.
 
 Verifikasi wajib sesuai scope: `npm run typecheck`, `npm run lint`, `npm test`, `npm run db:test`. Sertakan exit code/output, kegagalan lingkungan dan yang belum diuji; jangan menyatakan lulus dari instruksi saja.
+
+## Serah terima saat limit
+Sebelum memulai atau melanjutkan tugas, baca `docs/HANDOFF.md`. Tim GPT hanya mengerjakan dan melaporkan tugas yang dipegang GPT, memperbarui catatannya tiap langkah, dan menyerahkannya ke tim Gemini saat limit.
+Untuk agen Antigravity/Gemini: berkas ini ditulis untuk Codex/GPT; ikuti `GEMINI.md`, bukan pemetaan di atas.
