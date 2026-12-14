@@ -67,11 +67,11 @@ Push, deploy, rilis, reset atau hapus data, menambah layanan berbayar, login ata
 
 | ID | Pemegang | Tim asal | Status | Reset tim asal |
 |---|---|---|---|---|
-| F8-2-APP-UPDATE | Gemini | Gemini | menunggu verifikasi GitHub Actions v1.0.0 | - |
 
-- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): **F7-1** dan **F8-1** selesai penuh `[x]` (server Supabase Cloud Free `vlgeahqemrwtgmqhesgo` aktif + 34 migrasi + `OK_REALTIME`, APK online `now-online-arm64-v8a.apk` & FCM HTTP v1 nyata lulus di HP asli OPPO CPH2375 tanpa `adb reverse`/Metro). **F7-2** tetap `[ ]` menunggu pemasangan aplikasi Health Connect di HP Android 13 owner untuk uji `ExerciseSession` nyata (`Needs you`).
+- F7–F8 jalur prototipe gratis (lihat `docs/ROADMAP.md`): **F7-1**, **F8-1**, dan **F8-2** selesai penuh `[x]` (server Supabase Cloud Free `vlgeahqemrwtgmqhesgo` aktif + 34 migrasi + `OK_REALTIME`, APK online `now-online-arm64-v8a.apk` & FCM HTTP v1 nyata lulus di HP asli OPPO CPH2375 tanpa `adb reverse`/Metro, serta rilis publik `v1.0.0` terbit via GitHub Actions `FirmanFelixNduru/now`). **F7-2** tetap `[ ]` menunggu pemasangan aplikasi Health Connect di HP Android 13 owner untuk uji `ExerciseSession` nyata (`Needs you`).
 
 ### Catatan
+- **F8-2-APP-UPDATE selesai penuh (14 Des 2026, Gemini):** GitHub Actions run `49290963603` LULUS dan rilis publik `v1.0.0` terbit di `https://github.com/FirmanFelixNduru/now/releases/tag/v1.0.0` (`now-online-arm64-v8a.apk`, `36.150.222` bytes, SHA-256 `2c5dae43f7447a12845726eacaa5dc1a04bc15c31376ded7261d06925ed801f0`, dan `SHA256SUMS.txt`), terverifikasi via `GET /repos/FirmanFelixNduru/now/releases/latest` tanpa token; `F8-2-APP-UPDATE` dihapus dari daftar berjalan dan `Penulis aktif` disetel `-`.
 - **F8-2-APP-UPDATE Tahap 2 lulus gerbang mutu & 3 audit (14 Des 2026, Gemini):**
   - Kontrak `docs/contracts/F8-2-app-update.md` diperbarui ke target resmi `FirmanFelixNduru/now` (PUBLIC) dengan Opsi B (GitHub Actions `.github/workflows/release-apk.yml`).
   - `app.json`: ditambahkan `expo.android.versionCode: 1` (`expo.version: "1.0.0"`, tanpa izin baru).
