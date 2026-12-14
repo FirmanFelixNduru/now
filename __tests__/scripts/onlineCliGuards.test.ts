@@ -49,6 +49,8 @@ function runNodeScript(
   delete mergedEnv.SUPABASE_DB_URL;
   delete mergedEnv.PGSSLMODE;
   delete mergedEnv.FCM_SERVICE_ACCOUNT_PATH;
+  delete mergedEnv.CI;
+  delete mergedEnv.GITHUB_ACTIONS;
 
   if (options.env) {
     for (const [k, v] of Object.entries(options.env)) {
@@ -131,7 +133,7 @@ describe('Online & Firebase CLI security guards', () => {
         'utf8',
       );
 
-      const missingCi = runNodeScript(BUILD_SCRIPT, [`--env-file=${onlineEnv}`, '--dry-run'], {
+      const missingCi = runNodeScript(BUILD_SCRIPT, [`--env-file=${onlineEnv}`], {
         cwd: proj,
         env: { CI: 'true' },
       });

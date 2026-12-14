@@ -210,14 +210,17 @@ function ensureLocalKeystore(dryRun, buildEnv) {
   }
 
   const isCi = buildEnv.CI === 'true' || buildEnv.GITHUB_ACTIONS === 'true';
+  if (dryRun) {
+    return {
+      source: isCi ? 'ci-signing-missing' : 'will-generate-local',
+      keystorePath: DEFAULT_KEYSTORE_PATH,
+    };
+  }
+
   if (isCi) {
     fail(
       'Release signing config is required in CI (no auto-generate). Provide all four NOW_RELEASE_* env vars or android/keystore.properties.',
     );
-  }
-
-  if (dryRun) {
-    return { source: 'will-generate-local', keystorePath: DEFAULT_KEYSTORE_PATH };
   }
 
   // Generate a fresh free local PKCS12 release keystore using JDK keytool.
