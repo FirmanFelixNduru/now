@@ -6,6 +6,7 @@ import type { Post } from '../../src/features/community/data';
 import { textLength } from '../../src/features/community/validation';
 import { BIO_MAX_LENGTH, SPORTS } from '../../src/features/onboarding/data';
 import type { OwnProfile, PostCursor, ProfileDraft } from '../../src/features/profile/data';
+import type { SearchRequestOptions } from '../../src/features/search/data';
 
 export type { OwnProfile, PostCursor, ProfileDraft };
 
@@ -122,6 +123,7 @@ export function fetchOwnProfile(): Promise<{
 
 export function fetchAchievements(
   userId: string,
+  _options?: SearchRequestOptions,
 ): Promise<{ achievements: string[]; error: 'network' | null }> {
   const failed = { achievements: [] as string[], error: 'network' as const };
   const store = currentState();

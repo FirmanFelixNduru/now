@@ -1,9 +1,14 @@
-// Search tab. Contract: docs/contracts/F4-1.md, section 4.1.
+// Search tab. Contracts: docs/contracts/F4-1.md, section 4.1 and F4-1-search-session-timeout.md.
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import {
+  currentSessionVersion,
+  currentUserId,
+  useSessionVersion,
+} from '../../../src/features/auth/session';
 import {
   fetchProfilePicks,
   normalizeQuery,
@@ -21,20 +26,47 @@ type Loaded = Awaited<ReturnType<typeof searchProfiles>>;
 type Results = Loaded & { query: string };
 
 export default function SearchScreen() {
+  const sessionVersion = useSessionVersion();
+  // Remounting on session change synchronously drops state, refs, and child actions (0 stale frames).
+  return <SearchContent key={sessionVersion} />;
+}
+
+function SearchContent() {
   const [text, setText] = useState('');
   // The last accepted answer; it stays on screen while a newer word is being searched.
   const [results, setResults] = useState<Results | null>(null);
   const latest = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const activeController = useRef<AbortController | null>(null);
   const textRef = useRef('');
   const query = normalizeQuery(text);
 
+  const cancelActive = useCallback(() => {
+    clearTimeout(timer.current);
+    latest.current += 1;
+    activeController.current?.abort();
+    activeController.current = null;
+  }, []);
+
   const run = useCallback((word: string) => {
     clearTimeout(timer.current);
+    activeController.current?.abort();
+    const controller = new AbortController();
+    activeController.current = controller;
     const request = ++latest.current;
+    const uid = currentUserId();
+    const session = currentSessionVersion();
     const apply = (next: Loaded) => {
-      // A late answer to an older request is dropped.
-      if (request !== latest.current) return;
+      if (activeController.current === controller) activeController.current = null;
+      // A late answer to an older request or another account is dropped.
+      if (
+        request !== latest.current ||
+        controller.signal.aborted ||
+        currentSessionVersion() !== session ||
+        currentUserId() !== uid
+      ) {
+        return;
+      }
       // A failed reload of the same word keeps the list that is already on screen.
       setResults((current) =>
         next.error && current && !current.error && current.query === word
@@ -42,19 +74,21 @@ export default function SearchScreen() {
           : { ...next, query: word },
       );
     };
-    void searchProfiles(word).then(apply, () => apply({ profiles: [], error: 'network' }));
+    void searchProfiles(word, { signal: controller.signal }).then(apply, () =>
+      apply({ profiles: [], error: 'network' }),
+    );
   }, []);
 
   const change = (value: string) => {
     setText(value);
     textRef.current = value;
-    clearTimeout(timer.current);
     const word = normalizeQuery(value);
     if (word === null) {
-      latest.current += 1;
+      cancelActive();
       setResults(null);
       return;
     }
+    clearTimeout(timer.current);
     timer.current = setTimeout(() => run(word), SEARCH_DEBOUNCE_MS);
   };
 
@@ -64,13 +98,18 @@ export default function SearchScreen() {
   };
 
   // Follow and block state may have changed on the profile screen.
+  // Leaving the tab aborts any in-flight request; returning re-runs the active word so the screen
+  // never stays stuck in a loading state.
   useFocusEffect(
     useCallback(() => {
       const word = normalizeQuery(textRef.current);
       if (word !== null) run(word);
-    }, [run]),
+      return () => {
+        cancelActive();
+      };
+    }, [run, cancelActive]),
   );
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => cancelActive, [cancelActive]);
 
   const patch = (id: string, changes: Partial<ProfileCard>) =>
     setResults(
@@ -142,16 +181,30 @@ function Picks() {
   const [result, setResult] = useState<Awaited<ReturnType<typeof fetchProfilePicks>> | null>(null);
 
   // Reloads on every focus; the old cards stay while loading or when the reload fails.
+  // Leaving the tab aborts an in-flight load; focusing again starts a fresh load.
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      const controller = new AbortController();
+      const uid = currentUserId();
+      const session = currentSessionVersion();
       const apply = (next: Awaited<ReturnType<typeof fetchProfilePicks>>) => {
-        if (cancelled) return;
+        if (
+          cancelled ||
+          controller.signal.aborted ||
+          currentSessionVersion() !== session ||
+          currentUserId() !== uid
+        ) {
+          return;
+        }
         setResult((current) => (next.error && current && !current.error ? current : next));
       };
-      void fetchProfilePicks().then(apply, () => apply({ profiles: [], error: 'network' }));
+      void fetchProfilePicks({ signal: controller.signal }).then(apply, () =>
+        apply({ profiles: [], error: 'network' }),
+      );
       return () => {
         cancelled = true;
+        controller.abort();
       };
       // `attempt` is only a retry trigger.
       // eslint-disable-next-line react-hooks/exhaustive-deps

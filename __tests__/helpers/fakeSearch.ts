@@ -2,17 +2,23 @@
 // Follow and block state come from fakeCommunity and fakeSafety, which the screens write to.
 import type { AccountLabelKind } from '../../src/components/ui/AccountLabels';
 import { currentUserId } from '../../src/features/auth/session';
-import type { ProfileCard, SportId, UserProfile } from '../../src/features/search/data';
+import type {
+  ProfileCard,
+  SearchRequestOptions,
+  SportId,
+  UserProfile,
+} from '../../src/features/search/data';
 import { onFollow } from './fakeCommunity';
 import { blockedIds, blockUser, onBlock } from './fakeSafety';
 
-export type { ProfileCard, SportId, UserProfile };
+export type { ProfileCard, SearchRequestOptions, SportId, UserProfile };
 
 // The pure parts of the real layer are reused, so the fake cannot drift from them.
 const real = jest.requireActual<typeof import('../../src/features/search/data')>(
   '../../src/features/search/data',
 );
-export const { normalizeQuery, SEARCH_DEBOUNCE_MS, SEARCH_MIN, SEARCH_MAX } = real;
+export const { normalizeQuery, SEARCH_DEBOUNCE_MS, SEARCH_MIN, SEARCH_MAX, SEARCH_TIMEOUT_MS } =
+  real;
 
 const OWN_NAME = 'dina.run';
 
@@ -112,7 +118,9 @@ function visible(store: State): UserProfile[] {
 const toCard = ({ bio: _bio, ...card }: UserProfile): ProfileCard => card;
 const offline = () => ({ profiles: [] as ProfileCard[], error: 'network' as 'network' | null });
 
-export function fetchProfilePicks(): Promise<{ profiles: ProfileCard[]; error: 'network' | null }> {
+export function fetchProfilePicks(
+  _options?: SearchRequestOptions,
+): Promise<{ profiles: ProfileCard[]; error: 'network' | null }> {
   const store = currentState();
   if (!store) return Promise.resolve(offline());
   const profiles = visible(store)
@@ -126,6 +134,7 @@ export function fetchProfilePicks(): Promise<{ profiles: ProfileCard[]; error: '
 
 export function searchProfiles(
   query: string,
+  _options?: SearchRequestOptions,
 ): Promise<{ profiles: ProfileCard[]; error: 'network' | null }> {
   const q = normalizeQuery(query)?.toLowerCase();
   if (q === undefined) return Promise.resolve({ profiles: [], error: null });
@@ -148,7 +157,10 @@ export function searchProfiles(
 
 type ProfileAnswer = { profile: UserProfile | null; error: 'network' | 'not_found' | null };
 
-export function fetchProfile(username: string): Promise<ProfileAnswer> {
+export function fetchProfile(
+  username: string,
+  _options?: SearchRequestOptions,
+): Promise<ProfileAnswer> {
   const name = username.toLowerCase();
   const store = currentState();
   if (!store) return Promise.resolve({ profile: null, error: 'network' });

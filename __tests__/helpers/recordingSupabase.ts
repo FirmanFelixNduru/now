@@ -18,6 +18,7 @@ export const calls: Call[] = [];
 // Ordered log of side effects: "insert:posts", "upload", "remove", "sign".
 export const events: string[] = [];
 export const buckets: string[] = [];
+export const signals: AbortSignal[] = [];
 const queue: Record<string, Response[]> = {};
 
 export const storage = {
@@ -34,6 +35,7 @@ export function reset() {
   calls.length = 0;
   events.length = 0;
   buckets.length = 0;
+  signals.length = 0;
   for (const key of Object.keys(queue)) delete queue[key];
   storage.upload.mockReset().mockImplementation(async () => {
     events.push('upload');
@@ -81,6 +83,10 @@ function builder(table: string) {
       return chain;
     };
   }
+  chain.abortSignal = (signal: AbortSignal) => {
+    signals.push(signal);
+    return chain;
+  };
   return chain;
 }
 
@@ -104,16 +110,21 @@ export const supabase = {
       if (next && 'reject' in next) throw next.reject;
       return { data: null, error: null, status: 200, ...next };
     })();
-    return Object.assign(result, {
+    const chain = Object.assign(result, {
       single: () => {
         ops.push(['single']);
-        return result;
+        return chain;
       },
       limit: (count: number) => {
         ops.push(['limit', count]);
-        return result;
+        return chain;
+      },
+      abortSignal: (signal: AbortSignal) => {
+        signals.push(signal);
+        return chain;
       },
     });
+    return chain;
   },
   storage: {
     from: (bucket: string) => {

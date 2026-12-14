@@ -7,12 +7,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '../../../src/components/ui/Avatar';
 import { Button } from '../../../src/components/ui/Button';
-import { currentUserId } from '../../../src/features/auth/session';
+import {
+  currentSessionVersion,
+  currentUserId,
+  useSessionVersion,
+} from '../../../src/features/auth/session';
 import { fetchAchievements } from '../../../src/features/profile/data';
 import { ProfileHeader } from '../../../src/features/profile/ProfileHeader';
 import { ProfilePostList } from '../../../src/features/profile/ProfilePostList';
 import { OptionsButton, useBlock } from '../../../src/features/safety/menu';
-import { fetchProfile, type UserProfile } from '../../../src/features/search/data';
+import { fetchProfile, SEARCH_TIMEOUT_MS, type UserProfile } from '../../../src/features/search/data';
 import {
   decorative,
   Failed,
@@ -27,6 +31,7 @@ const back = () => (router.canGoBack() ? router.back() : router.replace('/search
 
 export default function UserScreen() {
   const { username } = useLocalSearchParams<{ username: string }>();
+  const sessionVersion = useSessionVersion();
 
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.screen}>
@@ -43,8 +48,8 @@ export default function UserScreen() {
           @{username}
         </Text>
       </View>
-      {/* The key resets the state when the route changes to another account. */}
-      <Profile key={username} username={username} />
+      {/* The key resets the state when the route changes to another account or the signed-in session changes. */}
+      <Profile key={`${sessionVersion}:${username}`} username={username} />
     </SafeAreaView>
   );
 }
@@ -54,13 +59,31 @@ const report = (id: string) => router.push(`/report?kind=profile&id=${id}`);
 type Result = Awaited<ReturnType<typeof fetchProfile>> & { achievements: string[] };
 
 // Achievements are only asked for with a server id, and only for an account that will be shown.
-async function load(username: string): Promise<Result> {
-  const found = await fetchProfile(username);
+// Both reads share one SEARCH_TIMEOUT_MS budget and the same AbortSignal.
+async function load(username: string, signal?: AbortSignal): Promise<Result> {
+  const uid = currentUserId();
+  const session = currentSessionVersion();
+  const startedAt = Date.now();
+  const found = await fetchProfile(username, { signal });
   const { profile } = found;
-  if (!profile || profile.blockedByMe || profile.id === currentUserId()) {
+  if (
+    signal?.aborted ||
+    currentSessionVersion() !== session ||
+    currentUserId() !== uid ||
+    !profile ||
+    profile.blockedByMe ||
+    profile.id === uid
+  ) {
     return { ...found, achievements: [] };
   }
-  const { achievements, error } = await fetchAchievements(profile.id);
+  const remaining = SEARCH_TIMEOUT_MS - (Date.now() - startedAt);
+  if (remaining <= 0) {
+    return { profile: null, error: 'network', achievements: [] };
+  }
+  const { achievements, error } = await fetchAchievements(profile.id, {
+    signal,
+    timeoutMs: remaining,
+  });
   return error ? { profile: null, error, achievements } : { ...found, achievements };
 }
 
@@ -82,14 +105,26 @@ function Profile({ username }: { username: string }) {
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
+    const uid = currentUserId();
+    const session = currentSessionVersion();
     const apply = (next: Result) => {
-      if (!cancelled) setResult(next);
+      if (
+        cancelled ||
+        controller.signal.aborted ||
+        currentSessionVersion() !== session ||
+        currentUserId() !== uid
+      ) {
+        return;
+      }
+      setResult(next);
     };
-    void load(username).then(apply, () =>
+    void load(username, controller.signal).then(apply, () =>
       apply({ profile: null, error: 'network', achievements: [] }),
     );
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [username, attempt]);
 

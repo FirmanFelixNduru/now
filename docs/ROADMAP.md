@@ -28,7 +28,8 @@
 
 ## F4 — Search
 - [x] F4-1 Pilihan profil dan cari nama
-  - Temuan uji HP (pesan gagal muat baru muncul setelah 74 detik) sudah diperbaiki: percobaan ulang otomatis dimatikan. Keterbatasan yang tersisa: bila sesi login sudah kedaluwarsa dan server diam, pesan bisa baru muncul sekitar 45 detik.
+  - Temuan uji HP (pesan gagal muat baru muncul setelah 74 detik) sudah diperbaiki: percobaan ulang otomatis dimatikan (`baaae09`).
+  - `FIX-SEARCH-SESSION-TIMEOUT` (14 Des 2026): keterbatasan penundaan ~45 detik saat sesi kedaluwarsa dan server diam sudah ditutup secara lokal (`docs/contracts/F4-1-search-session-timeout.md`, 0 migrasi DB). Total waktu tunggu pencarian, pilihan profil, dan profil orang lain (`fetchProfile` + `fetchAchievements`) dibatasi `15 detik` (mencakup penantian refresh sesi + query PostgREST), tanpa membatalkan refresh sesi global, tanpa logout diam-diam, dengan pre-abort guard anti-zombie RPC di `fetchWithTimeout` (Hermes-safe) serta penjaga `uid`/`sessionVersion`/`AbortController`. Terverifikasi di proxy lokal (`45.238 ms` → `15.003–15.015 ms`, `0` zombie RPC), 4 gerbang laptop (`typecheck`, `lint`, `npm test` 73/73 suite / 1.441 tes, `npm run db:test` 16/16 file / 1.805 tes), audit Putaran 2 `qa-tester` (LULUS) & `security-reviewer` (AMAN), APK release mandiri `x86_64` & `arm64-v8a` dengan bundle Hermes identik, serta uji E2E APK release di emulator `AVD Medium_Phone_API_37.0` (Metro mati, `0` crash, `PASS cleanup`). Belum diuji di HP asli (owner sedang tidur).
 
 ## F5 — Profil
 - [x] F5-1 Bio, olahraga favorit, pencapaian, utas sendiri, settings

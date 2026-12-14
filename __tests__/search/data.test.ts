@@ -183,3 +183,100 @@ it('makes no request without a session', async () => {
   expect(await data.fetchProfile('raka.run')).toEqual({ profile: null, error: 'network' });
   expect(recorded()).toEqual([]);
 });
+
+describe('timeout, abort and session isolation', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('bounds a hanging read to SEARCH_TIMEOUT_MS, aborts the query signal, and drops late data', async () => {
+    jest.useFakeTimers();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    rec.answer('rpc:search_profiles', { data: [ROW], gate });
+
+    const pending = data.searchProfiles('raka');
+    await jest.advanceTimersByTimeAsync(data.SEARCH_TIMEOUT_MS - 1);
+    expect(rec.signals).toHaveLength(1);
+    expect(rec.signals[0]!.aborted).toBe(false);
+
+    await jest.advanceTimersByTimeAsync(1);
+    expect(await pending).toEqual(offline);
+    expect(rec.signals[0]!.aborted).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+
+    // Late resolution after timeout must not throw or leak.
+    release();
+    await Promise.resolve();
+  });
+
+  it('bounds fetchProfilePicks and fetchProfile to SEARCH_TIMEOUT_MS as well', async () => {
+    jest.useFakeTimers();
+    const never = new Promise<void>(() => {});
+    rec.answer('rpc:profile_picks', { data: [ROW], gate: never });
+    rec.answer('profile_card', { data: ROW, gate: never });
+
+    const picksPending = data.fetchProfilePicks();
+    const profilePending = data.fetchProfile('raka.run');
+    await jest.advanceTimersByTimeAsync(data.SEARCH_TIMEOUT_MS);
+
+    expect(await picksPending).toEqual(offline);
+    expect(await profilePending).toEqual({ profile: null, error: 'network' });
+    expect(rec.signals).toHaveLength(2);
+    expect(rec.signals.every((s) => s.aborted)).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('skips the request when caller signal is already aborted and cancels mid-flight on abort', async () => {
+    jest.useFakeTimers();
+    const already = new AbortController();
+    already.abort();
+    expect(await data.searchProfiles('raka', { signal: already.signal })).toEqual(offline);
+    expect(recorded()).toEqual([]);
+
+    const caller = new AbortController();
+    rec.answer('rpc:search_profiles', { data: [ROW], gate: new Promise<void>(() => {}) });
+    const pending = data.searchProfiles('raka', { signal: caller.signal });
+    await Promise.resolve();
+    caller.abort();
+
+    expect(await pending).toEqual(offline);
+    expect(rec.signals[0]!.aborted).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('never starts the Supabase query when caller aborts synchronously before the microtask runs', async () => {
+    jest.useFakeTimers();
+    const caller = new AbortController();
+    const pending = data.searchProfiles('raka', { signal: caller.signal });
+    caller.abort();
+
+    expect(await pending).toEqual(offline);
+    await Promise.resolve();
+    expect(recorded()).toEqual([]);
+    expect(jest.getTimerCount()).toBe(0);
+  });
+
+  it('aborts immediately and discards results when the signed-in account changes in flight', async () => {
+    jest.useFakeTimers();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    rec.answer('rpc:search_profiles', { data: [ROW], gate });
+
+    const pending = data.searchProfiles('raka');
+    await Promise.resolve();
+
+    // Switch from ME to another account before the RPC settles.
+    rec.fake.emit('SIGNED_IN', { user: { id: '00000000-0000-4000-8000-000000000099' } });
+    expect(await pending).toEqual(offline);
+    expect(rec.signals[0]!.aborted).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+
+    release();
+    await Promise.resolve();
+  });
+});

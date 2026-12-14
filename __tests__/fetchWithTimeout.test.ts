@@ -47,3 +47,23 @@ it('still honours the caller abort signal and leaves no timer behind', async () 
   expect(failed).toHaveBeenCalledTimes(1);
   expect(jest.getTimerCount()).toBe(0);
 });
+
+it('rejects immediately with AbortError without calling fetch when the caller signal is already aborted', async () => {
+  const caller = new AbortController();
+  caller.abort();
+
+  await expect(
+    fetchWithTimeout(`${BASE}/rest/v1/rpc/search_profiles`, { method: 'POST', signal: caller.signal }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+
+  // Also covers Request-like input objects carrying an already-aborted signal without init.signal.
+  await expect(
+    fetchWithTimeout({
+      url: `${BASE}/rest/v1/rpc/search_profiles`,
+      signal: caller.signal,
+    } as unknown as Request),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+
+  expect(hang).not.toHaveBeenCalled();
+  expect(jest.getTimerCount()).toBe(0);
+});

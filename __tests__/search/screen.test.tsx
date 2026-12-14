@@ -11,17 +11,18 @@ import { cardGradients } from '../../src/theme';
 import * as search from '../helpers/fakeSearch';
 import { fake } from '../helpers/fakeSupabase';
 
-// Focus effects run on mount and can be replayed to stand for a return to the tab.
-const mockFocus = new Set<() => void>();
+// Focus effects run on mount and can be blurred/replayed to stand for leaving/returning to the tab.
+const mockFocus = new Map<() => void | (() => void), (() => void) | void>();
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: jest.fn() },
   useFocusEffect: (effect: () => void | (() => void)) =>
     require('react').useEffect(() => {
-      mockFocus.add(effect);
       const cleanup = effect();
+      mockFocus.set(effect, cleanup);
       return () => {
+        const stored = mockFocus.get(effect);
         mockFocus.delete(effect);
-        cleanup?.();
+        stored?.();
       };
     }, [effect]),
 }));
@@ -86,11 +87,23 @@ const press = async (name: string | RegExp) => {
   await fireEvent.press(button(name));
   await advance(0);
 };
-const refocus = () =>
+const blur = () =>
   act(async () => {
-    mockFocus.forEach((effect) => effect());
+    for (const [effect, cleanup] of Array.from(mockFocus.entries())) {
+      cleanup?.();
+      mockFocus.set(effect, undefined);
+    }
     await jest.advanceTimersByTimeAsync(0);
   });
+const refocus = () =>
+  act(async () => {
+    for (const [effect, cleanup] of Array.from(mockFocus.entries())) {
+      cleanup?.();
+      mockFocus.set(effect, effect());
+    }
+    await jest.advanceTimersByTimeAsync(0);
+  });
+const queriedWords = () => find.mock.calls.map(([word]) => word);
 const confirmUnblock = () =>
   act(async () => {
     const buttons = alert.mock.calls.at(-1)?.[2] as AlertButton[];
@@ -240,7 +253,8 @@ describe('typing', () => {
     expect(find).not.toHaveBeenCalled();
     await advance(1);
 
-    expect(find.mock.calls).toEqual([['rak']]);
+    expect(queriedWords()).toEqual(['rak']);
+    expect(find.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal);
     expect(button('Raka Pratama, @raka.run, Coach')).toBeTruthy();
   });
 
@@ -251,7 +265,7 @@ describe('typing', () => {
     await fireEvent(input(), 'submitEditing');
     await advance(1000);
 
-    expect(find.mock.calls).toEqual([['raka']]);
+    expect(queriedWords()).toEqual(['raka']);
   });
 
   it('drops a late answer to an older word', async () => {
@@ -339,7 +353,7 @@ describe('results', () => {
 
     await press('Coba lagi');
 
-    expect(find.mock.calls).toEqual([['raka'], ['raka']]);
+    expect(queriedWords()).toEqual(['raka', 'raka']);
     expect(queryButton(/@raka\.run/)).toBeTruthy();
     expect(screen.queryByText('Pencarian gagal.')).toBeNull();
   });
@@ -350,7 +364,7 @@ describe('results', () => {
 
     await refocus();
 
-    expect(find.mock.calls).toEqual([['raka'], ['raka']]);
+    expect(queriedWords()).toEqual(['raka', 'raka']);
   });
 
   it('opens the profile from a row of at least 56, with a follow button beside it', async () => {
@@ -454,5 +468,147 @@ describe('blocked result', () => {
 
     expect(alert).toHaveBeenLastCalledWith('Buka blokir', 'Belum bisa dibuka. Coba lagi.');
     expect(screen.getByText('Diblokir')).toBeTruthy();
+  });
+});
+
+describe('abort, blur/refocus recovery and account isolation', () => {
+  it('aborts an in-flight search on blur and reloads on refocus without sticking in loading', async () => {
+    await open();
+    let resolveFirst!: (value: Awaited<ReturnType<typeof search.searchProfiles>>) => void;
+    find.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
+
+    await searchFor('raka');
+    expect(screen.getByLabelText('Mencari')).toBeTruthy();
+    const firstSignal = find.mock.calls[0]?.[1]?.signal;
+    expect(firstSignal?.aborted).toBe(false);
+
+    // Leave tab while search is still loading
+    await blur();
+    expect(firstSignal?.aborted).toBe(true);
+
+    // Return to tab -> fresh search runs and clears the spinner
+    await refocus();
+    expect(queriedWords()).toEqual(['raka', 'raka']);
+    expect(screen.queryByLabelText('Mencari')).toBeNull();
+    expect(queryButton(/@raka\.run/)).toBeTruthy();
+
+    // Late error from the aborted first request must not overwrite the recovered results
+    await act(async () => {
+      resolveFirst({ profiles: [], error: 'network' });
+    });
+    expect(queryButton(/@raka\.run/)).toBeTruthy();
+    expect(screen.queryByText('Pencarian gagal.')).toBeNull();
+  });
+
+  it('re-runs a debounced search after blur and refocus so it never sticks in loading', async () => {
+    await open();
+    await type('raka');
+    expect(screen.getByLabelText('Mencari')).toBeTruthy();
+
+    // Blur before the 300ms debounce fires
+    await blur();
+    await advance(500);
+    expect(find).not.toHaveBeenCalled();
+
+    // Refocus re-runs the active query immediately
+    await refocus();
+    expect(queriedWords()).toEqual(['raka']);
+    expect(screen.queryByLabelText('Mencari')).toBeNull();
+    expect(queryButton(/@raka\.run/)).toBeTruthy();
+  });
+
+  it('aborts in-flight picks on blur and reloads cleanly on refocus without sticking in loading', async () => {
+    let resolveFirst!: (value: Awaited<ReturnType<typeof search.fetchProfilePicks>>) => void;
+    picks.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirst = resolve;
+      }),
+    );
+    await open();
+    expect(screen.getByLabelText('Memuat pilihan profil')).toBeTruthy();
+    const firstSignal = picks.mock.calls[0]?.[0]?.signal;
+    expect(firstSignal?.aborted).toBe(false);
+
+    await blur();
+    expect(firstSignal?.aborted).toBe(true);
+
+    await refocus();
+    expect(screen.queryByLabelText('Memuat pilihan profil')).toBeNull();
+    expect(cards()).toHaveLength(6);
+
+    // Late failure from the aborted first load must not replace loaded cards
+    await act(async () => {
+      resolveFirst({ profiles: [], error: 'network' });
+    });
+    expect(cards()).toHaveLength(6);
+    expect(screen.queryByText('Pilihan profil belum bisa dimuat.')).toBeNull();
+  });
+
+  it('aborts the previous search signal on clear and on a newer search', async () => {
+    await open();
+    find.mockReturnValueOnce(new Promise(() => {}));
+    await searchFor('sari');
+    const firstSignal = find.mock.calls[0]?.[1]?.signal;
+    expect(firstSignal?.aborted).toBe(false);
+
+    await searchFor('maya');
+    expect(firstSignal?.aborted).toBe(true);
+    expect(queryButton(/@maya\.swim/)).toBeTruthy();
+
+    find.mockReturnValueOnce(new Promise(() => {}));
+    await searchFor('raka');
+    const pendingSignal = find.mock.calls[2]?.[1]?.signal;
+    expect(pendingSignal?.aborted).toBe(false);
+
+    await press('Hapus pencarian');
+    expect(pendingSignal?.aborted).toBe(true);
+    expect(cards()).toHaveLength(6);
+  });
+
+  it('clears results, aborts pending search, and drops late data on account switch', async () => {
+    await open();
+    let resolveAccountA!: (value: Awaited<ReturnType<typeof search.searchProfiles>>) => void;
+    find.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAccountA = resolve;
+      }),
+    );
+    await searchFor('raka');
+    const signalA = find.mock.calls[0]?.[1]?.signal;
+    expect(signalA?.aborted).toBe(false);
+
+    // Switch account: SIGNED_OUT then SIGNED_IN as another account
+    await act(async () => {
+      fake.emit('SIGNED_OUT', null);
+      fake.emit('SIGNED_IN', { user: { id: `search-other-${++account}` } });
+      await jest.advanceTimersByTimeAsync(0);
+    });
+
+    expect(signalA?.aborted).toBe(true);
+    expect(input().props.value).toBe('');
+    expect(cards()).toHaveLength(6);
+
+    // Late data from account A must not appear in account B's UI
+    await act(async () => {
+      resolveAccountA({
+        profiles: [
+          {
+            id: 'secret-a',
+            username: 'rahasia.a',
+            displayName: 'Akun Rahasia A',
+            labels: [],
+            sports: [],
+            following: true,
+            blockedByMe: false,
+          },
+        ],
+        error: null,
+      });
+    });
+    expect(screen.queryByText('Akun Rahasia A')).toBeNull();
   });
 });

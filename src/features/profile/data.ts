@@ -5,7 +5,14 @@ import { UUID } from '../../lib/uuid';
 import { currentSessionVersion, currentUserId } from '../auth/session';
 import { cleanBio } from '../auth/validation';
 import { toPosts, type Post } from '../community/data';
-import { PROFILE_COLUMNS, toProfiles, type SportId, type UserProfile } from '../search/data';
+import {
+  PROFILE_COLUMNS,
+  runSearchRead,
+  toProfiles,
+  type SearchRequestOptions,
+  type SportId,
+  type UserProfile,
+} from '../search/data';
 
 export const ACHIEVEMENT_MAX = 80;
 export const ACHIEVEMENTS_MAX = 10;
@@ -79,12 +86,19 @@ export async function fetchOwnProfile(): Promise<{
 
 export async function fetchAchievements(
   userId: string,
+  options?: SearchRequestOptions,
 ): Promise<{ achievements: string[]; error: 'network' | null }> {
   if (currentUserId() === null) return { achievements: [], error: 'network' };
   if (!UUID.test(userId)) return { achievements: [], error: null };
-  const { data, error } = await readAchievements(userId);
-  if (error || !Array.isArray(data)) return { achievements: [], error: 'network' };
-  return { achievements: toTitles(data), error: null };
+  return runSearchRead(
+    async (signal) => {
+      const { data, error } = await readAchievements(userId).abortSignal(signal);
+      if (error || !Array.isArray(data)) return { achievements: [], error: 'network' as const };
+      return { achievements: toTitles(data), error: null };
+    },
+    { achievements: [], error: 'network' },
+    options,
+  );
 }
 
 export async function fetchProfilePosts(

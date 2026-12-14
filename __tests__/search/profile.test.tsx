@@ -27,7 +27,11 @@ jest.mock('../../src/features/safety/data', () => {
 });
 jest.mock('../../src/features/profile/data', () => {
   const actual = jest.requireActual('../helpers/fakeProfile');
-  return { ...actual, fetchProfilePosts: jest.fn(actual.fetchProfilePosts) };
+  return {
+    ...actual,
+    fetchAchievements: jest.fn(actual.fetchAchievements),
+    fetchProfilePosts: jest.fn(actual.fetchProfilePosts),
+  };
 });
 jest.mock('../../src/features/search/data', () => {
   const actual = jest.requireActual('../helpers/fakeSearch');
@@ -48,6 +52,7 @@ beforeEach(() => {
   fake.reset();
   search.resetSearch();
   profiles.reset();
+  jest.mocked(profileData.fetchAchievements).mockClear().mockImplementation(profiles.fetchAchievements);
   jest.mocked(profileData.fetchProfilePosts).mockClear();
   jest.mocked(router.push).mockReset();
   fake.emit('SIGNED_IN', { user: { id: `profile-${++account}` } });
@@ -340,4 +345,110 @@ it('shows retry when the achievements cannot be loaded', async () => {
   await press('Coba lagi');
 
   expect(screen.getByText('Jakarta Marathon 2024 Finisher')).toBeTruthy();
+});
+
+it('aborts an in-flight profile fetch on unmount and drops late data on account switch', async () => {
+  let resolveA!: (value: Awaited<ReturnType<typeof search.fetchProfile>>) => void;
+  load.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveA = resolve;
+    }),
+  );
+  jest.mocked(useLocalSearchParams).mockReturnValue({ username: 'raka.run' });
+  const rendered = await render(<UserScreen />);
+  await settle();
+
+  const signalA = load.mock.calls[0]?.[1]?.signal;
+  expect(signalA?.aborted).toBe(false);
+
+  // Switch account -> remounts Profile via key, aborts A's request, reloads cleanly for B
+  await act(async () => {
+    fake.emit('SIGNED_IN', { user: { id: `profile-other-${++account}` } });
+  });
+  await settle();
+  expect(signalA?.aborted).toBe(true);
+  expect(screen.getByText('Raka Pratama')).toBeTruthy();
+
+  // Late error from account A must not overwrite account B's loaded profile
+  await act(async () => {
+    resolveA({ profile: null, error: 'network' });
+  });
+  expect(screen.getByText('Raka Pratama')).toBeTruthy();
+
+  await act(async () => {
+    rendered.unmount();
+  });
+
+  // Unmount while loading aborts the active fetchProfile signal
+  load.mockReturnValueOnce(new Promise(() => {}));
+  const second = await render(<UserScreen />);
+  await settle();
+  const unmountSignal = load.mock.calls.at(-1)?.[1]?.signal;
+  expect(unmountSignal?.aborted).toBe(false);
+  await act(async () => {
+    second.unmount();
+  });
+  expect(unmountSignal?.aborted).toBe(true);
+});
+
+it('forwards the shared AbortSignal and remaining budget to fetchAchievements, and aborts it on unmount or account switch', async () => {
+  const achievementsMock = jest.mocked(profileData.fetchAchievements);
+  let resolveAch!: (value: { achievements: string[]; error: 'network' | null }) => void;
+  achievementsMock.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveAch = resolve;
+    }),
+  );
+
+  jest.mocked(useLocalSearchParams).mockReturnValue({ username: 'raka.run' });
+  const rendered = await render(<UserScreen />);
+  await settle();
+
+  expect(achievementsMock).toHaveBeenCalledTimes(1);
+  const achOptions = achievementsMock.mock.calls[0]?.[1];
+  expect(achOptions?.signal).toBeInstanceOf(AbortSignal);
+  expect(achOptions?.signal?.aborted).toBe(false);
+  expect(achOptions?.timeoutMs).toBeGreaterThan(0);
+  expect(achOptions?.timeoutMs).toBeLessThanOrEqual(data.SEARCH_TIMEOUT_MS);
+
+  // Switch account while fetchAchievements is still pending -> aborts signal and reloads cleanly
+  await act(async () => {
+    fake.emit('SIGNED_IN', { user: { id: `profile-ach-${++account}` } });
+  });
+  await settle();
+  expect(achOptions?.signal?.aborted).toBe(true);
+  expect(screen.getByText('Jakarta Marathon 2024 Finisher')).toBeTruthy();
+
+  // Late failure from the aborted first achievements call must not wipe the loaded screen
+  await act(async () => {
+    resolveAch({ achievements: [], error: 'network' });
+  });
+  expect(screen.getByText('Jakarta Marathon 2024 Finisher')).toBeTruthy();
+
+  await act(async () => {
+    rendered.unmount();
+  });
+
+  // Unmount while fetchAchievements is pending also aborts its signal
+  achievementsMock.mockReturnValueOnce(new Promise(() => {}));
+  const second = await render(<UserScreen />);
+  await settle();
+  const pendingAchSignal = achievementsMock.mock.calls.at(-1)?.[1]?.signal;
+  expect(pendingAchSignal?.aborted).toBe(false);
+  await act(async () => {
+    second.unmount();
+  });
+  expect(pendingAchSignal?.aborted).toBe(true);
+});
+
+it('skips fetchAchievements and fails with network when fetchProfile already exhausted the 15s budget', async () => {
+  const achievementsMock = jest.mocked(profileData.fetchAchievements);
+  const nowSpy = jest.spyOn(Date, 'now');
+  nowSpy.mockReturnValueOnce(1_000).mockReturnValueOnce(1_000 + data.SEARCH_TIMEOUT_MS);
+
+  await open('raka.run');
+
+  expect(achievementsMock).not.toHaveBeenCalled();
+  expect(screen.getByText('Profil belum bisa dimuat.')).toBeTruthy();
+  nowSpy.mockRestore();
 });
