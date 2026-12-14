@@ -242,4 +242,29 @@ describe('with-android-release plugin helpers', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it('syncs versionCode and versionName from app.json and guards Ninja workaround to Windows', () => {
+    const root = makeTempProject();
+    try {
+      const appGradlePath = path.join(root, 'android', 'app', 'build.gradle');
+      const withDefaultConfig = `${SAMPLE_GRADLE.replace(
+        "namespace 'id.now.app'",
+        "namespace 'id.now.app'\n    defaultConfig {\n        versionCode 1\n        versionName \"1.0.0\"\n    }",
+      )}`;
+      fs.writeFileSync(appGradlePath, withDefaultConfig, 'utf8');
+      fs.writeFileSync(
+        path.join(root, 'app.json'),
+        JSON.stringify({ expo: { version: '1.2.3', android: { versionCode: 7 } } }),
+        'utf8',
+      );
+
+      plugin.syncAndroidReleaseFiles(root);
+      const updated = fs.readFileSync(appGradlePath, 'utf8');
+      expect(updated).toContain('versionCode 7');
+      expect(updated).toContain('versionName "1.2.3"');
+      expect(updated).toContain("System.properties['os.name']");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

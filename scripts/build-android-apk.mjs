@@ -209,6 +209,13 @@ function ensureLocalKeystore(dryRun, buildEnv) {
     return { source: 'local-properties', keystorePath: resolved };
   }
 
+  const isCi = buildEnv.CI === 'true' || buildEnv.GITHUB_ACTIONS === 'true';
+  if (isCi) {
+    fail(
+      'Release signing config is required in CI (no auto-generate). Provide all four NOW_RELEASE_* env vars or android/keystore.properties.',
+    );
+  }
+
   if (dryRun) {
     return { source: 'will-generate-local', keystorePath: DEFAULT_KEYSTORE_PATH };
   }
@@ -435,9 +442,16 @@ function verifyFirebaseResources(aapt2, apkPath, buildEnv) {
 }
 
 function verifyApk(apkPath, expectedAbis, buildEnv, envInfo, firebaseEnabled, serverSecrets) {
+  const isWin = process.platform === 'win32';
   const apksignerJar = findAndroidBuildTool(buildEnv, [path.join('lib', 'apksigner.jar')]);
-  const apksigner = findAndroidBuildTool(buildEnv, ['apksigner.bat', 'apksigner']);
-  const aapt2 = findAndroidBuildTool(buildEnv, ['aapt2.exe', 'aapt2']);
+  const apksigner = findAndroidBuildTool(
+    buildEnv,
+    isWin ? ['apksigner.bat', 'apksigner'] : ['apksigner', 'apksigner.bat'],
+  );
+  const aapt2 = findAndroidBuildTool(
+    buildEnv,
+    isWin ? ['aapt2.exe', 'aapt2'] : ['aapt2', 'aapt2.exe'],
+  );
   if ((!apksignerJar && !apksigner) || !aapt2) {
     fail('Could not locate apksigner and aapt2 in Android SDK build-tools.');
   }
@@ -478,6 +492,9 @@ function verifyApk(apkPath, expectedAbis, buildEnv, envInfo, firebaseEnabled, se
   }
   if (badging.includes('android.permission.SYSTEM_ALERT_WINDOW')) {
     fail('APK verification failed: debug-only SYSTEM_ALERT_WINDOW permission is still present.');
+  }
+  if (badging.includes('android.permission.REQUEST_INSTALL_PACKAGES')) {
+    fail('APK verification failed: forbidden REQUEST_INSTALL_PACKAGES permission is present.');
   }
 
   const zipInfo = inspectApkZip(apkPath, expectedAbis, envInfo, serverSecrets);
@@ -525,6 +542,9 @@ function main() {
   const gradlew = path.join(ANDROID_DIR, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
   if (!fs.existsSync(gradlew)) {
     fail('Gradle wrapper not found in android/.');
+  }
+  if (process.platform !== 'win32' && !dryRun) {
+    fs.chmodSync(gradlew, 0o755);
   }
 
   if (!dryRun) {

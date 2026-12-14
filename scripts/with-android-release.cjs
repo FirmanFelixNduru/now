@@ -88,32 +88,34 @@ const NINJA_END = '// [now-win32-ninja-end]';
 
 const NINJA_WORKAROUND_BLOCK = `${NINJA_START}
 // Local Windows Ninja MAX_PATH workaround (gitignored android/ only)
-tasks.configureEach { task ->
-    if (task.name == 'generateAutolinkingNewArchitectureFiles') {
-        task.doLast {
-            def f = file("$buildDir/generated/autolinking/src/main/jni/Android-autolinking.cmake")
-            if (f.exists()) {
-                def t = f.getText('UTF-8')
-                    .replace('rngesturehandler_codegen_autolinked_build', 'gh')
-                    .replace('safeareacontext_autolinked_build', 'sa')
-                    .replace('rnreanimated_codegen_autolinked_build', 'ra')
-                    .replace('rnreanimated_autolinked_build', 'ra')
-                    .replace('rnscreens_autolinked_build', 'sc')
-                    .replace('RNHealthConnectSpec_autolinked_build', 'hc')
-                    .replace('rnworklets_autolinked_build', 'wk')
-                f.setText(t, 'UTF-8')
+if (System.properties['os.name']?.toLowerCase(java.util.Locale.ROOT)?.contains('windows')) {
+    tasks.configureEach { task ->
+        if (task.name == 'generateAutolinkingNewArchitectureFiles') {
+            task.doLast {
+                def f = file("$buildDir/generated/autolinking/src/main/jni/Android-autolinking.cmake")
+                if (f.exists()) {
+                    def t = f.getText('UTF-8')
+                        .replace('rngesturehandler_codegen_autolinked_build', 'gh')
+                        .replace('safeareacontext_autolinked_build', 'sa')
+                        .replace('rnreanimated_codegen_autolinked_build', 'ra')
+                        .replace('rnreanimated_autolinked_build', 'ra')
+                        .replace('rnscreens_autolinked_build', 'sc')
+                        .replace('RNHealthConnectSpec_autolinked_build', 'hc')
+                        .replace('rnworklets_autolinked_build', 'wk')
+                    f.setText(t, 'UTF-8')
+                }
             }
         }
-    }
-    if (task.name.startsWith('configureCMake')) {
-        task.doLast {
-            def nmPrefixPosix = '.dir/' + projectRoot.replace(':', '_').replace('\\\\', '/') + '/node_modules/'
-            def nmPrefixWin = '.dir\\\\' + projectRoot.replace(':', '_').replace('/', '\\\\') + '\\\\node_modules\\\\'
-            fileTree(dir: file("../.c"), include: "**/build.ninja").each { f ->
-                def t = f.getText('UTF-8')
-                    .replace(nmPrefixPosix, '.dir/nm/')
-                    .replace(nmPrefixWin, '.dir\\\\nm\\\\')
-                f.setText(t, 'UTF-8')
+        if (task.name.startsWith('configureCMake')) {
+            task.doLast {
+                def nmPrefixPosix = '.dir/' + projectRoot.replace(':', '_').replace('\\\\', '/') + '/node_modules/'
+                def nmPrefixWin = '.dir\\\\' + projectRoot.replace(':', '_').replace('/', '\\\\') + '\\\\node_modules\\\\'
+                fileTree(dir: file("../.c"), include: "**/build.ninja").each { f ->
+                    def t = f.getText('UTF-8')
+                        .replace(nmPrefixPosix, '.dir/nm/')
+                        .replace(nmPrefixWin, '.dir\\\\nm\\\\')
+                    f.setText(t, 'UTF-8')
+                }
             }
         }
     }
@@ -240,9 +242,43 @@ function patchProjectBuildGradle(source, enableGoogleServices = false) {
   return source.replace(depsRe, `$1\n${GS_CLASSPATH_BLOCK}`);
 }
 
+const SEMVER_VERSION_NAME_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+
+function readAppVersionFromConfig(projectRoot) {
+  const appJsonPath = path.join(projectRoot, 'app.json');
+  if (!fs.existsSync(appJsonPath)) {
+    return { versionName: null, versionCode: null };
+  }
+  const parsed = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));
+  const rawVersion = typeof parsed?.expo?.version === 'string' ? parsed.expo.version.trim() : '';
+  const rawCode = parsed?.expo?.android?.versionCode;
+  const versionName = rawVersion && SEMVER_VERSION_NAME_RE.test(rawVersion) ? rawVersion : null;
+  const versionCode = Number.isInteger(rawCode) && rawCode >= 1 ? rawCode : null;
+  return { versionName, versionCode };
+}
+
 function patchAppBuildGradle(source, options = {}) {
   const enableGoogleServices = Boolean(options?.enableGoogleServices);
+  const versionCode = options?.versionCode;
+  const versionName = options?.versionName;
   let out = source;
+
+  if (versionCode !== undefined && versionCode !== null) {
+    if (!Number.isInteger(versionCode) || versionCode < 1) {
+      throw new Error(`Invalid Android versionCode: ${String(versionCode)}`);
+    }
+    out = out.replace(/(defaultConfig\s*\{[\s\S]*?\bversionCode\s+)\d+/, `$1${versionCode}`);
+  }
+  if (versionName !== undefined && versionName !== null) {
+    const trimmedName = String(versionName).trim();
+    if (!SEMVER_VERSION_NAME_RE.test(trimmedName)) {
+      throw new Error(`Invalid Android versionName: ${trimmedName}`);
+    }
+    out = out.replace(
+      /(defaultConfig\s*\{[\s\S]*?\bversionName\s+)(?:"[^"\r\n]*"|'[^'\r\n]*')/,
+      `$1"${trimmedName}"`,
+    );
+  }
 
   // 1. Insert or update signing helper block right before `android {`.
   const hasSigningHelper = out.includes(SIGNING_START) && out.includes(SIGNING_END);
@@ -409,8 +445,13 @@ function syncAndroidReleaseFiles(projectRoot) {
 
   const buildGradlePath = path.join(androidRoot, 'app', 'build.gradle');
   if (fs.existsSync(buildGradlePath)) {
+    const { versionName, versionCode } = readAppVersionFromConfig(projectRoot);
     const prev = fs.readFileSync(buildGradlePath, 'utf8');
-    const next = patchAppBuildGradle(prev, { enableGoogleServices: firebaseEnabled });
+    const next = patchAppBuildGradle(prev, {
+      enableGoogleServices: firebaseEnabled,
+      versionCode,
+      versionName,
+    });
     if (next !== prev) fs.writeFileSync(buildGradlePath, next, 'utf8');
   }
 
@@ -466,7 +507,17 @@ function withAndroidRelease(config) {
       throw new Error('withAndroidRelease expects Groovy android/app/build.gradle.');
     }
     const enableGoogleServices = hasRootGoogleServices(mod.modRequest.projectRoot);
-    mod.modResults.contents = patchAppBuildGradle(mod.modResults.contents, { enableGoogleServices });
+    const versionName =
+      typeof config.version === 'string' && SEMVER_VERSION_NAME_RE.test(config.version.trim())
+        ? config.version.trim()
+        : null;
+    const rawCode = config.android?.versionCode;
+    const versionCode = Number.isInteger(rawCode) && rawCode >= 1 ? rawCode : null;
+    mod.modResults.contents = patchAppBuildGradle(mod.modResults.contents, {
+      enableGoogleServices,
+      versionCode,
+      versionName,
+    });
     return mod;
   });
 
@@ -502,6 +553,7 @@ function withAndroidRelease(config) {
   return config;
 }
 
+withAndroidRelease.readAppVersionFromConfig = readAppVersionFromConfig;
 withAndroidRelease.GOOGLE_SERVICES_VERSION = GOOGLE_SERVICES_VERSION;
 withAndroidRelease.syncAndroidReleaseFiles = syncAndroidReleaseFiles;
 withAndroidRelease.syncGoogleServicesFile = syncGoogleServicesFile;

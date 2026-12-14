@@ -120,6 +120,40 @@ describe('Online & Firebase CLI security guards', () => {
       expect(skipVerify.stderr).toMatch(/only supported for local APK/);
     });
 
+    it('fails closed in CI without signing config and accepts external NOW_RELEASE_* keystore', () => {
+      const proj = path.join(tmpDir, 'proj-ci');
+      makeMinimalAndroidProject(proj);
+
+      const onlineEnv = path.join(tmpDir, 'ci-online.env');
+      fs.writeFileSync(
+        onlineEnv,
+        'EXPO_PUBLIC_SUPABASE_URL=https://example.supabase.co\nEXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_test\n',
+        'utf8',
+      );
+
+      const missingCi = runNodeScript(BUILD_SCRIPT, [`--env-file=${onlineEnv}`, '--dry-run'], {
+        cwd: proj,
+        env: { CI: 'true' },
+      });
+      expect(missingCi.status).toBe(1);
+      expect(missingCi.stderr).toMatch(/required in CI/i);
+
+      const extKeystore = path.join(tmpDir, 'ci-release.keystore');
+      fs.writeFileSync(extKeystore, 'fake-keystore-bytes', 'utf8');
+      const withCiEnv = runNodeScript(BUILD_SCRIPT, [`--env-file=${onlineEnv}`, '--dry-run'], {
+        cwd: proj,
+        env: {
+          CI: 'true',
+          NOW_RELEASE_STORE_FILE: extKeystore,
+          NOW_RELEASE_STORE_PASSWORD: 'test-store-password',
+          NOW_RELEASE_KEY_ALIAS: 'now-release',
+          NOW_RELEASE_KEY_PASSWORD: 'test-key-password',
+        },
+      });
+      expect(withCiEnv.status).toBe(0);
+      expect(withCiEnv.stdout).toContain('keystore=env');
+    });
+
     it('keeps local APK output filename now-release-<abi>.apk for loopback targets', () => {
       const proj = path.join(tmpDir, 'proj-local');
       makeMinimalAndroidProject(proj);
