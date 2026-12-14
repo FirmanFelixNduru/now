@@ -5,5 +5,8 @@
     "types": [
       "jest"
     ]
-  }
+  },
+  "exclude": [
+    "supabase/functions/push-dispatch/index.ts"
+  ]
 }
