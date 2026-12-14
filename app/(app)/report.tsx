@@ -10,10 +10,12 @@ import { currentSessionVersion, currentUserId, useSessionVersion } from '../../s
 import {
   blockUser,
   fetchContentAuthor,
+  fetchContentAuthorResult,
   fetchReportTarget,
   REPORT_REASONS,
   reportContent,
   type ContentAuthor,
+  type ContentAuthorResult,
   type ReportKind,
   type ReportReason,
   type SafetyError,
@@ -45,19 +47,54 @@ export default function ReportScreen() {
   return <ReportForm key={session} session={session} />;
 }
 
+type BlockOutcome = 'failed' | 'lookup_network' | 'unavailable';
+
 function ReportForm({ session }: { session: number }) {
   const { kind, id, then } = useLocalSearchParams<{ kind?: string; id?: string; then?: string }>();
   // Only messages; the block still needs a press on the button that says so.
   const thenBlock = kind === 'message' && then === 'block';
+  const validMessageId = thenBlock && typeof id === 'string' && UUID.test(id) ? id : null;
   // Loaded after the report is sent; null hides the block button.
   const [author, setAuthor] = useState<ContentAuthor | null>(null);
+  const [blockOutcome, setBlockOutcome] = useState<BlockOutcome | null>(null);
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [sending, setSending] = useState(false);
+  const [retryingBlock, setRetryingBlock] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<SafetyError | null>(null);
   // The ref blocks a second press that arrives before the sending state has rendered.
   const pending = useRef(false);
+  const retryPending = useRef(false);
+  // Read-only prefetch for then=block: keeps the server-resolved sender even if the sender blocks
+  // while this screen is open (never read from route params, never mutates before pressing submit).
+  const prefetchedRef = useRef<{
+    id: string;
+    session: number;
+    promise: Promise<ContentAuthorResult>;
+    result: ContentAuthorResult | null;
+  } | null>(null);
+  const backToMessages = () => router.dismissTo('/messages');
   const block = useBlock(() => router.dismissTo(kind === 'message' ? '/messages' : '/community'));
+
+  useEffect(() => {
+    if (!validMessageId) {
+      prefetchedRef.current = null;
+      return;
+    }
+    let cancelled = false;
+    const promise = fetchContentAuthorResult('message', validMessageId).catch(
+      (): ContentAuthorResult => ({ author: null, error: 'network' }),
+    );
+    const entry = { id: validMessageId, session, promise, result: null as ContentAuthorResult | null };
+    prefetchedRef.current = entry;
+    void promise.then((result) => {
+      if (cancelled || currentSessionVersion() !== session) return;
+      if (prefetchedRef.current === entry) entry.result = result;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [validMessageId, session]);
 
   // An account report names the account first, so a forged link cannot hide who is reported.
   const profileId = kind === 'profile' && id && UUID.test(id) ? id : null;
@@ -92,6 +129,48 @@ function ReportForm({ session }: { session: number }) {
     );
   }
 
+  const resolveMessageAuthor = async (): Promise<ContentAuthorResult> => {
+    const cached = prefetchedRef.current;
+    if (cached && cached.id === id && cached.session === session) {
+      const settled = cached.result ?? (await cached.promise);
+      if (currentSessionVersion() !== session) return { author: null, error: 'network' };
+      if (settled.author || settled.error === 'not_found') return settled;
+    }
+    return fetchContentAuthorResult('message', id).catch(
+      (): ContentAuthorResult => ({ author: null, error: 'network' }),
+    );
+  };
+
+  const retryBlockLookup = async () => {
+    if (retryPending.current || !thenBlock || currentSessionVersion() !== session) return;
+    retryPending.current = true;
+    setRetryingBlock(true);
+    const resolved = await fetchContentAuthorResult('message', id).catch(
+      (): ContentAuthorResult => ({ author: null, error: 'network' }),
+    );
+    if (currentSessionVersion() !== session) return;
+    if (resolved.author && resolved.author.userId !== currentUserId()) {
+      const blocked = await blockUser(resolved.author.userId).catch(() => null);
+      if (currentSessionVersion() !== session) return;
+      if (blocked && !blocked.error) {
+        retryPending.current = false;
+        setRetryingBlock(false);
+        backToMessages();
+        return;
+      }
+      setAuthor(resolved.author);
+      setBlockOutcome('failed');
+    } else if (resolved.author || resolved.error === 'not_found') {
+      setAuthor(null);
+      setBlockOutcome('unavailable');
+    } else {
+      setAuthor(null);
+      setBlockOutcome('lookup_network');
+    }
+    retryPending.current = false;
+    setRetryingBlock(false);
+  };
+
   const send = async () => {
     if (pending.current || !reason || currentSessionVersion() !== session) return;
     pending.current = true;
@@ -105,26 +184,31 @@ function ReportForm({ session }: { session: number }) {
       setError(result?.error ?? 'network');
       return;
     }
-    // The author is read before blocking, because a block hides the message.
-    const lookup = () => fetchContentAuthor(kind, id).catch(() => null);
     if (thenBlock) {
-      const found = await lookup();
+      const resolved = await resolveMessageAuthor();
       if (currentSessionVersion() !== session) return;
-      if (found && found.userId !== currentUserId()) {
-        const blocked = await blockUser(found.userId).catch(() => null);
+      if (resolved.author && resolved.author.userId !== currentUserId()) {
+        const blocked = await blockUser(resolved.author.userId).catch(() => null);
         if (currentSessionVersion() !== session) return;
         if (blocked && !blocked.error) {
-          router.dismissTo('/messages');
+          backToMessages();
           return;
         }
+        setAuthor(resolved.author);
+        setBlockOutcome('failed');
+      } else if (resolved.author || resolved.error === 'not_found') {
+        setAuthor(null);
+        setBlockOutcome('unavailable');
+      } else {
+        setAuthor(null);
+        setBlockOutcome('lookup_network');
       }
-      setAuthor(found);
     }
     pending.current = false;
     setSending(false);
     setSent(true);
     if (!thenBlock) {
-      const found = await lookup();
+      const found = await fetchContentAuthor(kind, id).catch(() => null);
       if (currentSessionVersion() === session) setAuthor(found);
     }
   };
@@ -160,19 +244,37 @@ function ReportForm({ session }: { session: number }) {
             <Text accessibilityLiveRegion="polite" style={styles.text}>
               Laporan terkirim. Terima kasih, admin akan meninjaunya.
             </Text>
-            {thenBlock && (
+            {thenBlock && blockOutcome === 'failed' ? (
               <Text accessibilityLiveRegion="polite" style={styles.text}>
                 Akun belum bisa diblokir.
               </Text>
-            )}
-            {author && author.userId !== currentUserId() ? (
+            ) : thenBlock && blockOutcome === 'lookup_network' ? (
+              <Text accessibilityLiveRegion="polite" style={styles.text}>
+                Akun belum bisa diblokir karena koneksi terganggu.
+              </Text>
+            ) : thenBlock && blockOutcome === 'unavailable' ? (
+              <Text accessibilityLiveRegion="polite" style={styles.text}>
+                Pengirim sudah tidak tersedia, sehingga blokir tidak dapat dilanjutkan dari sini.
+              </Text>
+            ) : null}
+            {thenBlock && blockOutcome === 'lookup_network' ? (
+              <Button
+                label="Coba blokir lagi"
+                variant="outline"
+                loading={retryingBlock}
+                onPress={() => void retryBlockLookup()}
+              />
+            ) : author && author.userId !== currentUserId() ? (
               <Button
                 label={`Blokir ${author.username}`}
                 variant="outline"
                 onPress={() => block(author.username, author.userId)}
               />
             ) : null}
-            <Button label="Selesai" onPress={close} />
+            <Button
+              label={thenBlock ? 'Kembali ke Pesan' : 'Selesai'}
+              onPress={thenBlock ? backToMessages : close}
+            />
           </>
         ) : (
           <>

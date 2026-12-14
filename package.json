@@ -56,7 +56,9 @@
     "db:seed": "node scripts/seed-local.mjs",
     "db:labels": "docker exec -i supabase_db_now psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/seed-labels.sql",
     "media:cleanup": "node scripts/cleanup-media.mjs",
-    "push:dispatch": "node scripts/push-dispatch.mjs"
+    "push:dispatch": "node scripts/push-dispatch.mjs",
+    "verify:realtime-private": "node scripts/verify-realtime-private.mjs",
+    "android:apk": "node scripts/build-android-apk.mjs"
   },
   "private": true,
   "jest": {

@@ -214,4 +214,29 @@ describe('fetchContentAuthor', () => {
     expect(await data.fetchContentAuthor('post', ID)).toBeNull();
     expect(rec.calls).toEqual([]);
   });
+
+  it('fetchContentAuthorResult distinguishes network failures from not_found', async () => {
+    rec.answer('messages', { error: { message: 'offline' }, status: 0 });
+    expect(await data.fetchContentAuthorResult('message', ID)).toEqual({
+      author: null,
+      error: 'network',
+    });
+
+    rec.answer('messages', { error: { code: '42501' }, status: 403 });
+    expect(await data.fetchContentAuthorResult('message', ID)).toEqual({
+      author: null,
+      error: 'not_found',
+    });
+
+    rec.answer('messages', { data: null });
+    expect(await data.fetchContentAuthorResult('message', ID)).toEqual({
+      author: null,
+      error: 'not_found',
+    });
+
+    rec.answer('messages', { data: { author_id: 'u1', author: { username: 'sari' } } });
+    const pending = data.fetchContentAuthorResult('message', ID);
+    rec.fake.emit('SIGNED_IN', { user: { id: ID } });
+    expect(await pending).toEqual({ author: null, error: 'network' });
+  });
 });

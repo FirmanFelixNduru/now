@@ -48,6 +48,7 @@
       ],
       "react-native-health-connect",
       "./scripts/with-health-rationale.cjs",
+      "./scripts/with-android-release.cjs",
       [
         "expo-image-picker",
         {

@@ -123,14 +123,20 @@ export async function fetchBlockedUsers(): Promise<{
 }
 
 export type ContentAuthor = { userId: string; username: string };
+export type ContentAuthorResult = {
+  author: ContentAuthor | null;
+  error: 'network' | 'not_found' | null;
+};
 
 // The author comes from the server, never from route parameters: a link must not pick who gets blocked.
-export async function fetchContentAuthor(
+export async function fetchContentAuthorResult(
   kind: ReportKind,
   id: string,
-): Promise<ContentAuthor | null> {
+): Promise<ContentAuthorResult> {
   // An account report offers no block button: blocking lives in the profile options.
-  if (kind === 'profile' || currentUserId() === null || !UUID.test(id)) return null;
+  if (kind === 'profile' || !UUID.test(id)) return { author: null, error: 'not_found' };
+  if (currentUserId() === null) return { author: null, error: 'network' };
+  const session = currentSessionVersion();
   // Replies and messages carry no username column, so the profile is embedded.
   const embedded = kind === 'reply' || kind === 'message';
   const query =
@@ -141,8 +147,15 @@ export async function fetchContentAuthor(
         : supabase
             .from(kind === 'post' ? 'post_list' : 'story_list')
             .select('author_id, author_username');
-  const { data, error } = await query.eq('id', id).maybeSingle();
-  if (error || !data) return null;
+  const { data, error, status } = await query.eq('id', id).maybeSingle();
+  if (currentSessionVersion() !== session) return { author: null, error: 'network' };
+  if (error) {
+    return {
+      author: null,
+      error: mapError(error, status) === 'not_found' ? 'not_found' : 'network',
+    };
+  }
+  if (!data) return { author: null, error: 'not_found' };
   const row = data as Record<string, unknown>;
   const profile = (Array.isArray(row.author) ? row.author[0] : row.author) as
     | { username?: unknown }
@@ -150,6 +163,13 @@ export async function fetchContentAuthor(
     | undefined;
   const username = embedded ? profile?.username : row.author_username;
   return typeof row.author_id === 'string' && typeof username === 'string' && username !== ''
-    ? { userId: row.author_id, username }
-    : null;
+    ? { author: { userId: row.author_id, username }, error: null }
+    : { author: null, error: 'not_found' };
+}
+
+export async function fetchContentAuthor(
+  kind: ReportKind,
+  id: string,
+): Promise<ContentAuthor | null> {
+  return (await fetchContentAuthorResult(kind, id)).author;
 }
