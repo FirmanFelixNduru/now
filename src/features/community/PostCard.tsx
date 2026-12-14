@@ -1,14 +1,14 @@
 // One thread in the feed and in the detail screen. Contract: docs/contracts/F3-1.md, section 4.3.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image as ExpoImage } from 'expo-image';
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AccountLabels } from '../../components/ui/AccountLabels';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { colors, pressedOpacity, radius, space, typography } from '../../theme';
-import { currentUserId } from '../auth/session';
+import { currentSessionVersion, currentUserId } from '../auth/session';
 import { formatAge } from '../notifications/format';
 import { openSafetyMenu, OptionsButton, useBlock } from '../safety/menu';
 import {
@@ -24,6 +24,9 @@ const decorative = {
   accessible: false,
   importantForAccessibility: 'no',
 } as const;
+// A card can remount during a request, and one author can appear on several pages.
+const pendingLikes = new Set<string>();
+const pendingFollows = new Set<string>();
 
 // Width over height; null when the size is unknown.
 export const mediaRatio = (media: PostMedia) =>
@@ -177,11 +180,10 @@ export function PostCard({
 }: PostCardProps) {
   const block = useBlock((authorId) => onBlocked?.(authorId));
   const { authorUsername: author, authorLabels, text, media, likedByMe, likeCount } = post;
+  const viewer = currentUserId();
+  const session = currentSessionVersion();
   const [busy, setBusy] = useState(false);
   const [followBusy, setFollowBusy] = useState(false);
-  const followPending = useRef(false);
-  // The ref blocks a second press that arrives before the busy state has rendered.
-  const pending = useRef(false);
   const age = formatAge(post.createdAt, new Date());
   const mediaName = media && (media.kind === 'photo' ? 'Foto' : 'Video');
   // The button hides its children from TalkBack, so its label repeats what they say.
@@ -200,24 +202,28 @@ export function PostCard({
     .join(' ');
 
   const toggleLike = async () => {
-    if (pending.current) return;
-    pending.current = true;
+    const key = `${session}:${post.id}`;
+    if (pendingLikes.has(key) || viewer === null || currentSessionVersion() !== session) return;
+    pendingLikes.add(key);
     setBusy(true);
     const result = await setLiked(post.id, !likedByMe).catch(() => null);
-    pending.current = false;
+    pendingLikes.delete(key);
     setBusy(false);
+    if (currentSessionVersion() !== session) return;
     if (result?.post) onLikeChange(result.post);
     else Alert.alert('Suka', 'Belum bisa diperbarui. Coba lagi.');
   };
 
   const toggleFollow = async () => {
-    if (followPending.current || !onFollowChange) return;
-    followPending.current = true;
+    const key = `${session}:${post.authorId}`;
+    if (pendingFollows.has(key) || !onFollowChange || viewer === null || currentSessionVersion() !== session) return;
+    pendingFollows.add(key);
     setFollowBusy(true);
     const next = !post.followingAuthor;
-    const result = await setFollowingAuthor(post.authorId, next).catch(() => null);
-    followPending.current = false;
+    const result = await setFollowingAuthor(post.authorId, next, viewer).catch(() => null);
+    pendingFollows.delete(key);
     setFollowBusy(false);
+    if (currentSessionVersion() !== session) return;
     if (result && !result.error) onFollowChange(post.authorId, next);
     else Alert.alert('Ikuti', 'Belum bisa diperbarui. Coba lagi.');
   };

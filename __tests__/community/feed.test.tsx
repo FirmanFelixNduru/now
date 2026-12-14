@@ -122,7 +122,7 @@ it('shows loading', async () => {
 });
 
 it('shows the empty state with a way to write', async () => {
-  fetchFeed.mockResolvedValue({ posts: [], error: null });
+  fetchFeed.mockResolvedValue({ posts: [], next: null, error: null });
   await open();
 
   expect(screen.getByText('Belum ada utas.')).toBeTruthy();
@@ -131,7 +131,7 @@ it('shows the empty state with a way to write', async () => {
 });
 
 it.each(['result', 'rejection'])('recovers from a load error (%s)', async (kind) => {
-  if (kind === 'result') fetchFeed.mockResolvedValueOnce({ posts: [], error: 'network' });
+  if (kind === 'result') fetchFeed.mockResolvedValueOnce({ posts: [], next: null, error: 'network' });
   else fetchFeed.mockRejectedValueOnce(new Error('boom'));
   await open();
   expect(screen.getByText('Utas belum bisa dimuat.')).toBeTruthy();
@@ -140,4 +140,15 @@ it.each(['result', 'rejection'])('recovers from a load error (%s)', async (kind)
   await act(async () => {});
 
   expect(screen.getAllByRole('button', { name: /^Utas dari / })).toHaveLength(3);
+});
+
+it('removes the old account cards immediately while a new session is loading', async () => {
+  const former = await actual.fetchFeed();
+  fetchFeed.mockResolvedValueOnce(former).mockReturnValue(new Promise(() => {}));
+  await open();
+  expect(screen.getAllByRole('button', { name: /^Utas dari / })).toHaveLength(3);
+
+  await act(async () => { fake.emit('SIGNED_IN', { user: { id: 'other-feed-account' } }); });
+  expect(screen.queryAllByRole('button', { name: /^Utas dari / })).toHaveLength(0);
+  expect(screen.getByLabelText('Memuat utas')).toBeTruthy();
 });

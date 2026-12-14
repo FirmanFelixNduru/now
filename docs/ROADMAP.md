@@ -19,7 +19,7 @@
 - [x] F3-2 Story life update
 - [x] F3-3 Sambungkan ke Supabase: posting, media, like, balas, follow, story (termasuk balasan story privat ke pembuatnya beserta aturan aksesnya)
 - [x] F3-4 Label Coach dan Partner, lapor, blokir
-  - Keterbatasan: feed hanya memuat 50 utas terbaru tanpa paginasi; utas yang lebih lama tidak bisa dilihat.
+  - FIX-FEED-PAGINATION (item 70): batas 50 utas ditutup secara lokal. Feed memuat halaman 50 dengan cursor `created_at` dan `id`. Fixture 113 utas mencapai utas tertua di API lokal dan `AVD Medium_Phone_API_37.0` (`emulator-5580`). Tombol `Coba lagi` terlihat penuh dan bisa diaktifkan lewat TalkBack pada font 130%. HP asli belum diuji.
   - Catatan uji: skrip cek API meninggalkan utas akun `qa.*` di database lokal sehingga utas demo dan lama tidak terlihat. Cek API berikutnya harus membersihkan data buatannya sendiri di akhir (hanya akun yang ia buat) atau memakai database terpisah.
 
 - [x] F3-5 Pesan pribadi (DM) antara dua akun: teks, foto, video (dikerjakan sebelum F5)

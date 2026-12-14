@@ -1,40 +1,31 @@
-// Community feed. Contract: docs/contracts/F3-1.md, section 4.2.
+// Community feed. Contract: docs/contracts/FIX-FEED-PAGINATION.md.
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../../src/components/ui/Button';
 import { IconBadgeButton } from '../../../src/components/ui/IconBadgeButton';
-import { fetchFeed, type Post } from '../../../src/features/community/data';
+import { useSessionVersion } from '../../../src/features/auth/session';
+import type { Post } from '../../../src/features/community/data';
 import { PostCard } from '../../../src/features/community/PostCard';
 import { StoryStrip } from '../../../src/features/community/StoryStrip';
+import { useFeed } from '../../../src/features/community/useFeed';
 import { fetchUnreadCount } from '../../../src/features/messages/data';
 import { colors, space, typography } from '../../../src/theme';
 
 export default function CommunityScreen() {
-  const [attempt, setAttempt] = useState(0);
-  // null while loading.
-  const [result, setResult] = useState<Awaited<ReturnType<typeof fetchFeed>> | null>(null);
+  const session = useSessionVersion();
+  return <CommunityFeed key={session} session={session} />;
+}
 
-  // Reloads on every focus, so new posts and likes from the detail screen show up.
-  useFocusEffect(
-    useCallback(() => {
-      let cancelled = false;
-      const apply = (next: Awaited<ReturnType<typeof fetchFeed>>) => {
-        if (cancelled) return;
-        // A failed reload keeps the list that is already on screen.
-        setResult((current) => (next.error && current && !current.error ? current : next));
-      };
-      void fetchFeed().then(apply, () => apply({ posts: [], error: 'network' }));
-      return () => {
-        cancelled = true;
-      };
-      // `attempt` is only a retry trigger.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [attempt]),
-  );
+function CommunityFeed({ session }: { session: number }) {
+  const list = useRef<FlatList<Post>>(null);
+  const scrollToTop = useCallback(() => list.current?.scrollToOffset({ offset: 0, animated: false }), []);
+  const feed = useFeed(session, scrollToTop);
+  const { page, loading, failed } = feed;
+  const [storyVersion, setStoryVersion] = useState(0);
 
   // A failed count keeps the old number.
   const [unread, setUnread] = useState(0);
@@ -53,47 +44,14 @@ export default function CommunityScreen() {
     }, []),
   );
 
-  const replacePost = (post: Post) =>
-    setResult(
-      (current) =>
-        current && {
-          ...current,
-          posts: current.posts.map((item) => (item.id === post.id ? post : item)),
-        },
-    );
-
-  // Every card of the same author follows the new state.
-  const replaceFollow = (authorId: string, following: boolean) =>
-    setResult(
-      (current) =>
-        current && {
-          ...current,
-          posts: current.posts.map((item) =>
-            item.authorId === authorId ? { ...item, followingAuthor: following } : item,
-          ),
-        },
-    );
-
-  // Drop the cards at once, then reload the feed and the story strip.
-  const removeAuthor = (authorId: string) => {
-    setResult(
-      (current) =>
-        current && {
-          ...current,
-          posts: current.posts.filter((item) => item.authorId !== authorId),
-        },
-    );
-    setAttempt((n) => n + 1);
-  };
-
-  const state = !result ? (
+  const state = !page || (loading === 'first' && !page.posts.length) ? (
     <ActivityIndicator
       accessible
       accessibilityLabel="Memuat utas"
       color={colors.text}
       style={styles.state}
     />
-  ) : result.error ? (
+  ) : page.error || failed === 'first' ? (
     <View style={styles.state}>
       <View style={styles.errorRow}>
         <Ionicons
@@ -110,10 +68,7 @@ export default function CommunityScreen() {
       <Button
         label="Coba lagi"
         variant="secondary"
-        onPress={() => {
-          setResult(null);
-          setAttempt((n) => n + 1);
-        }}
+        onPress={feed.refresh}
       />
     </View>
   ) : (
@@ -126,7 +81,8 @@ export default function CommunityScreen() {
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
       <FlatList
-        data={result && !result.error ? result.posts : []}
+        ref={list}
+        data={page?.posts ?? []}
         keyExtractor={(post) => post.id}
         contentContainerStyle={styles.list}
         ItemSeparatorComponent={Separator}
@@ -139,30 +95,58 @@ export default function CommunityScreen() {
               <IconBadgeButton
                 icon="chatbubble-outline"
                 label="Pesan"
-                count={unread}
+                count={page?.error === 'session' ? 0 : unread}
                 onPress={() => router.push('/messages')}
               />
             </View>
-            <StoryStrip key={attempt} />
+            {page?.error !== 'session' && <StoryStrip key={storyVersion} />}
             <Text accessibilityRole="header" style={styles.section}>
               Utas terbaru
             </Text>
+            {!!page?.posts.length && failed === 'first' && (
+              <FeedRetry message="Utas terbaru belum bisa dimuat." retry={feed.refresh} />
+            )}
           </>
         }
         ListEmptyComponent={state}
+        onEndReached={feed.loadMore}
+        ListFooterComponent={
+          loading === 'more' ? (
+            <Text accessibilityLiveRegion="polite" style={styles.footerStatus}>Memuat utas berikutnya</Text>
+          ) : failed === 'more' && !page?.error ? (
+            <FeedRetry message="Utas berikutnya belum bisa dimuat." retry={feed.retryMore} />
+          ) : loading === null && failed === null && !!page?.posts.length ? (
+            page.next ? (
+              <View style={styles.state}>
+                <Button label="Muat utas berikutnya" variant="secondary" onPress={feed.loadMore} />
+              </View>
+            ) : <Text accessibilityLiveRegion="polite" style={styles.footerStatus}>Semua utas sudah dimuat.</Text>
+          ) : undefined
+        }
         renderItem={({ item }) => (
           <View style={styles.item}>
             <PostCard
               post={item}
               onOpen={() => router.push(`/post/${item.id}`)}
-              onLikeChange={replacePost}
-              onFollowChange={replaceFollow}
-              onBlocked={removeAuthor}
+              onLikeChange={feed.replacePost}
+              onFollowChange={feed.replaceFollow}
+              onBlocked={(authorId) => {
+                if (feed.removeAuthor(authorId)) setStoryVersion((version) => version + 1);
+              }}
             />
           </View>
         )}
       />
     </SafeAreaView>
+  );
+}
+
+function FeedRetry({ message, retry }: { message: string; retry: () => void }) {
+  return (
+    <View style={styles.state}>
+      <Text accessibilityLiveRegion="polite" style={styles.errorText}>{message}</Text>
+      <Button label="Coba lagi" variant="secondary" onPress={retry} />
+    </View>
   );
 }
 
@@ -195,4 +179,5 @@ const styles = StyleSheet.create({
   errorRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
   errorText: { ...typography.body, color: colors.text, flex: 1 },
   empty: { ...typography.body, color: colors.textMuted },
+  footerStatus: { ...typography.body, color: colors.textMuted, padding: space.xl },
 });

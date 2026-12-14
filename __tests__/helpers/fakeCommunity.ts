@@ -199,13 +199,10 @@ const copyReply = (reply: Reply): Reply => ({
   authorLabels: [...reply.authorLabels],
 });
 
-export function fetchFeed(): Promise<{
-  posts: Post[];
-  error: 'network' | null;
-}> {
+export function fetchFeed(): Promise<import('../../src/features/community/data').FeedPage> {
   const store = currentState();
-  if (!store) return Promise.resolve({ posts: [], error: 'network' });
-  return Promise.resolve({ posts: store.posts.filter(isVisible).map(copyPost), error: null });
+  if (!store) return Promise.resolve({ posts: [], next: null, error: 'session' });
+  return Promise.resolve({ posts: store.posts.filter(isVisible).map(copyPost), next: null, error: null });
 }
 
 export function fetchPost(postId: string): Promise<{

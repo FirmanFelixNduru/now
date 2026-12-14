@@ -1,5 +1,7 @@
 // Community data layer on local Supabase. Contract: docs/contracts/F3-3.md, section 5.
 // Never log: post text, usernames, paths and media URLs are personal data.
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
+
 import type { AccountLabelKind } from '../../components/ui/AccountLabels';
 import { isClientKey } from '../../lib/clientKey';
 import { supabase } from '../../lib/supabase';
@@ -121,6 +123,7 @@ export async function signMedia(
   bucket: 'media' | 'dm',
   paths: unknown[],
   userId = currentUserId(),
+  onDenied?: () => void,
 ): Promise<Map<string, string>> {
   const urls = new Map<string, string>();
   if (userId === null || userId !== currentUserId()) return urls;
@@ -135,7 +138,10 @@ export async function signMedia(
   }
   if (missing.length === 0) return urls;
   const session = currentSessionVersion();
-  const { data } = await supabase.storage.from(bucket).createSignedUrls(missing, URL_TTL_S);
+  const { data, error } = await supabase.storage.from(bucket).createSignedUrls(missing, URL_TTL_S);
+  if (error && ([401, 403].includes(error.status ?? 0) || [401, 403].includes(Number(error.statusCode)))) {
+    onDenied?.();
+  }
   for (const item of data ?? []) {
     if (item.error || !item.path || !item.signedUrl) continue;
     urls.set(item.path, item.signedUrl);
@@ -171,11 +177,12 @@ export function toLabels(value: unknown): AccountLabelKind[] {
   return (['coach', 'partner'] as const).filter((kind) => names.includes(kind));
 }
 
-export async function toPosts(userId: string, rows: Row[]): Promise<Post[]> {
+export async function toPosts(userId: string, rows: Row[], onDenied?: () => void): Promise<Post[]> {
   const urls = await signMedia(
     'media',
     rows.flatMap((row) => [row.media_path, row.thumb_path]),
     userId,
+    onDenied,
   );
   return rows.map((row) => ({
     id: str(row.id),
@@ -225,26 +232,61 @@ const toReply = (row: Row): Reply => ({
 const REPLY_COLUMNS =
   'id, post_id, author_id, text, created_at, author:profiles!author_id(username, account_labels(label))';
 
-export async function fetchFeed(): Promise<{ posts: Post[]; error: 'network' | null }> {
+export type FeedCursor = Pick<Post, 'createdAt' | 'id'>;
+type FeedError = 'network' | 'session' | 'server';
+export type FeedPage = { posts: Post[]; next: FeedCursor | null; error: FeedError | null };
+
+const FEED_PAGE_SIZE = 50;
+// Keep sub-millisecond precision and restrict the alphabet used in the PostgREST filter.
+const FEED_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
+const feedFailed = (error: FeedError): FeedPage => ({ posts: [], next: null, error });
+
+export async function fetchFeed(before: FeedCursor | null = null): Promise<FeedPage> {
   const userId = currentUserId();
-  if (userId === null) return { posts: [], error: 'network' };
+  const session = currentSessionVersion();
+  const isCurrent = () => currentUserId() === userId && currentSessionVersion() === session;
+  if (userId === null) return feedFailed('session');
+  if (before && (!UUID.test(before.id) || !FEED_TIMESTAMP.test(before.createdAt))) {
+    return feedFailed('server');
+  }
+  const { data: auth, error: authError } = await supabase.auth.getSession();
+  if (!isCurrent()) return feedFailed('session');
+  if (isAuthRetryableFetchError(authError)) return feedFailed('network');
+  if (authError || auth.session?.user.id !== userId || !auth.session.access_token) return feedFailed('session');
   scope(userId);
-  const { data, error } = await supabase
+  const query = supabase
     .from('post_list')
     .select('*')
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
-    .limit(50);
-  if (error || !Array.isArray(data)) return { posts: [], error: 'network' };
-  return { posts: await toPosts(userId, data as Row[]), error: null };
+    .limit(FEED_PAGE_SIZE + 1)
+    .setHeader('Authorization', `Bearer ${auth.session.access_token}`);
+  if (before) {
+    const { createdAt, id } = before;
+    query.or(`created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${id})`);
+  }
+  const { data, error, status } = await query;
+  if (!isCurrent() || status === 401 || status === 403 ||
+      ['42501', 'PGRST301', 'PGRST302', 'PGRST303'].includes(error?.code ?? '')) {
+    return feedFailed('session');
+  }
+  if (error || !Array.isArray(data)) return feedFailed(status === 0 ? 'network' : 'server');
+  let mediaDenied = false;
+  const posts = await toPosts(userId, data.slice(0, FEED_PAGE_SIZE) as Row[], () => { mediaDenied = true; });
+  if (!isCurrent() || mediaDenied) return feedFailed('session');
+  const last = posts.at(-1);
+  const next = last && data.length > FEED_PAGE_SIZE ? { createdAt: last.createdAt, id: last.id } : null;
+  return { posts, next, error: null };
 }
 
-async function readPost(userId: string, id: string) {
-  const { data, error, status } = await supabase
+async function readPost(userId: string, id: string, authorization?: string) {
+  const query = supabase
     .from('post_list')
     .select('*')
     .eq('id', id)
     .maybeSingle();
+  if (authorization) query.setHeader('Authorization', authorization);
+  const { data, error, status } = await query;
   if (error) return { post: null, error: mapError(error, status) };
   if (!data) return { post: null, error: 'not_found' as const };
   const [post] = await toPosts(userId, [data as Row]);
@@ -280,14 +322,26 @@ export async function setLiked(
   liked: boolean,
 ): Promise<{ post: Post | null; error: CommunityError | null }> {
   const userId = currentUserId();
+  const session = currentSessionVersion();
+  const stale = { post: null, error: 'network' } as const;
   if (userId === null) return { post: null, error: 'network' };
+  const { data: auth, error: authError } = await supabase.auth.getSession();
+  if (currentSessionVersion() !== session || authError || auth.session?.user.id !== userId || !auth.session.access_token) return stale;
+  // Keep the initiating identity if the SDK refreshes or changes its default token during the request.
+  const authorization = `Bearer ${auth.session.access_token}`;
   scope(userId);
-  const { error, status } = liked
-    ? await supabase.from('likes').insert({ post_id: postId })
-    : await supabase.from('likes').delete().eq('post_id', postId);
+  const query = liked
+    ? supabase.from('likes').insert({ post_id: postId })
+    : supabase.from('likes').delete().eq('post_id', postId);
+  const { error, status } = await query.setHeader('Authorization', authorization);
+  if (currentSessionVersion() !== session) return stale;
   // 23505: already liked, which is the state the caller asked for.
   if (error && error.code !== '23505') return { post: null, error: mapError(error, status) };
-  return readPost(userId, postId);
+  const { data: refreshed, error: refreshError } = await supabase.auth.getSession();
+  if (currentSessionVersion() !== session || refreshError || refreshed.session?.user.id !== userId ||
+      !refreshed.session.access_token) return stale;
+  const result = await readPost(userId, postId, `Bearer ${refreshed.session.access_token}`);
+  return currentSessionVersion() === session ? result : stale;
 }
 
 // Uploads first, inserts second; deterministic clientKey lets retries reuse media (409) and recover 23505.

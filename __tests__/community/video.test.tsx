@@ -1,5 +1,5 @@
 // F3-2 section 4.7: local video playback and the stored preview image, with expo-video mocked.
-import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import Community from '../../app/(app)/(tabs)/community';
@@ -122,7 +122,7 @@ beforeEach(() => {
   jest
     .mocked(data.fetchFeed)
     .mockReset()
-    .mockResolvedValue({ posts: [post], error: null });
+    .mockResolvedValue({ posts: [post], next: null, error: null });
   jest.mocked(data.fetchPost).mockReset().mockResolvedValue({ post, replies: [], error: null });
   jest
     .mocked(data.fetchStories)
@@ -146,10 +146,15 @@ beforeEach(() => {
   );
 });
 
-afterEach(() => {
-  expect(from).not.toHaveBeenCalled();
-  logs.forEach((log) => expect(log).not.toHaveBeenCalled());
-  jest.restoreAllMocks();
+afterEach(async () => {
+  // Unmount VirtualizedList before its scheduled cell update runs outside act.
+  await cleanup();
+  try {
+    expect(from).not.toHaveBeenCalled();
+    logs.forEach((log) => expect(log).not.toHaveBeenCalled());
+  } finally {
+    jest.restoreAllMocks();
+  }
 });
 
 const CASES = [

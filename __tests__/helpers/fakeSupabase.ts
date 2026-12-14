@@ -58,6 +58,9 @@ function succeed(email: string) {
 
 export const supabase = {
   auth: {
+    async getSession() {
+      return { data: { session: current && { ...current, access_token: 'test-token' } }, error: null };
+    },
     onAuthStateChange(listener: Listener) {
       listeners.add(listener);
       // A promise, not queueMicrotask: Jest's fake timers would hold the latter back.

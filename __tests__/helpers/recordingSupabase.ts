@@ -68,10 +68,14 @@ function builder(table: string) {
       calls.push({ table, ops });
       events.push(`${ops[0]?.[0]}:${table}`);
       const next = queue[table]?.shift() ?? {};
-      return Promise.resolve({ data: null, error: null, status: 200, ...next }).then(ok, no);
+      return (async () => {
+        if (next.gate) await next.gate;
+        if ('reject' in next) throw next.reject;
+        return { data: null, error: null, status: 200, ...next };
+      })().then(ok, no);
     },
   };
-  for (const name of ['select', 'insert', 'delete', 'eq', 'in', 'gte', 'lte', 'order', 'limit', 'maybeSingle', 'single']) {
+  for (const name of ['select', 'insert', 'delete', 'eq', 'in', 'gte', 'lte', 'or', 'order', 'limit', 'setHeader', 'maybeSingle', 'single']) {
     chain[name] = (...args: unknown[]) => {
       ops.push([name, ...args]);
       return chain;

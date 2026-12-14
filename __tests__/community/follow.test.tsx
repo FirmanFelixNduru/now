@@ -91,13 +91,13 @@ describe('toggle', () => {
 
     await fireEvent.press(follow('Ikuti raka.run')!);
     await settle();
-    expect(setFollowing).toHaveBeenLastCalledWith('user-raka.run', true);
+    expect(setFollowing).toHaveBeenLastCalledWith('user-raka.run', true, `follow-${account}`);
     expect(follow('Ikuti raka.run')).toBeNull();
     expect(screen.getByText('Mengikuti')).toBeTruthy();
 
     await fireEvent.press(follow('Berhenti mengikuti raka.run')!);
     await settle();
-    expect(setFollowing).toHaveBeenLastCalledWith('user-raka.run', false);
+    expect(setFollowing).toHaveBeenLastCalledWith('user-raka.run', false, `follow-${account}`);
     expect(follow('Ikuti raka.run')).toBeTruthy();
     expect(alert).not.toHaveBeenCalled();
   });
@@ -121,6 +121,7 @@ describe('toggle', () => {
     const raka = base.posts.find((item) => item.authorUsername === 'raka.run')!;
     fetchFeed.mockResolvedValue({
       posts: [raka, { ...raka, id: 'second-raka-post', text: 'Utas kedua' }],
+      next: null,
       error: null,
     });
     await render(<Community />);
@@ -132,6 +133,22 @@ describe('toggle', () => {
 
     expect(screen.getAllByRole('button', { name: 'Berhenti mengikuti raka.run' })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Ikuti raka.run' })).toBeNull();
+  });
+
+  it('only sends one follow request while two of the same author’s cards are pressed', async () => {
+    const base = await actual.fetchFeed();
+    const raka = base.posts.find((post) => post.authorUsername === 'raka.run')!;
+    fetchFeed.mockResolvedValue({ posts: [raka, { ...raka, id: 'older-raka' }], next: null, error: null });
+    let settleFollow!: (result: { error: null }) => void;
+    setFollowing.mockReturnValueOnce(new Promise((resolve) => { settleFollow = resolve; }));
+    await render(<Community />);
+    await settle();
+    const cards = screen.getAllByRole('button', { name: 'Ikuti raka.run' });
+    await fireEvent.press(cards[0]!);
+    await fireEvent.press(cards[1]!);
+    expect(setFollowing).toHaveBeenCalledTimes(1);
+    await act(async () => { settleFollow({ error: null }); });
+    expect(screen.getAllByRole('button', { name: 'Berhenti mengikuti raka.run' })).toHaveLength(2);
   });
 
   it.each([

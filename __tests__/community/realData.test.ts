@@ -62,6 +62,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 const photoRow = (path: string) => row({ media_kind: 'photo', media_path: path, media_width: 640, media_height: 480 });
 const lastCalls = () => rec.calls.map((call) => [call.table, ...call.ops]);
 const ordering = [['order', 'created_at', { ascending: false }], ['order', 'id', { ascending: false }]];
+const pinned = ['setHeader', 'Authorization', 'Bearer test-token'];
 const ascending = [['order', 'created_at', { ascending: true }], ['order', 'id', { ascending: true }]];
 
 beforeEach(() => {
@@ -80,17 +81,82 @@ beforeEach(() => {
 afterEach(() => jest.restoreAllMocks());
 
 describe('criterion 13: queries', () => {
-  it('fetchFeed reads post_list newest first, 50 rows', async () => {
+  it('fetchFeed requests one extra row in newest-first order', async () => {
     rec.answer('post_list', { data: [row()] });
 
     const { posts, error } = await data.fetchFeed();
 
     expect(error).toBeNull();
-    expect(lastCalls()).toEqual([['post_list', ['select', '*'], ...ordering, ['limit', 50]]]);
+    expect(lastCalls()).toEqual([['post_list', ['select', '*'], ...ordering, ['limit', 51], pinned]]);
     expect(posts[0]).toEqual({
       id: POST, authorId: 'author-1', authorUsername: 'raka.run', authorLabels: [], text: 'Halo', media: null,
       createdAt: '2026-12-12T01:00:00Z', likeCount: 2, likedByMe: true, followingAuthor: true, replyCount: 1,
     });
+  });
+
+  it('uses the exact boundary timestamp and signs only the 50 displayed rows', async () => {
+    const stamp = '2026-12-12T01:00:00.001007+00:00';
+    const rows = Array.from({ length: 51 }, (_, i) => row({
+      id: `0c1d2e3f-0000-4000-8000-${String(99 - i).padStart(12, '0')}`,
+      created_at: stamp, media_kind: 'photo', media_path: `test/${i}.jpg`,
+    }));
+    rec.answer('post_list', { data: rows }, { data: [] });
+    const first = await data.fetchFeed();
+    expect(first.posts).toHaveLength(50);
+    expect(first.next).toEqual({ createdAt: stamp, id: rows[49].id });
+    expect(rec.storage.createSignedUrls.mock.calls[0][0]).toHaveLength(50);
+    expect(rec.storage.createSignedUrls.mock.calls[0][0]).not.toContain('test/50.jpg');
+    expect(await data.fetchFeed(first.next)).toEqual({ posts: [], next: null, error: null });
+    expect(lastCalls()[1]).toContainEqual(['or', `created_at.lt.${stamp},and(created_at.eq.${stamp},id.lt.${rows[49].id})`]);
+  });
+
+  it('drops an old response before starting media signing after a session change', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    rec.answer('post_list', { data: [photoRow('fixture.jpg')], gate });
+    const first = data.fetchFeed();
+    signIn(OTHER);
+    release();
+    expect(await first).toEqual({ posts: [], next: null, error: 'session' });
+    expect(rec.storage.createSignedUrls).not.toHaveBeenCalled();
+  });
+
+  it('drops media and row data after an account changes while signing', async () => {
+    let resolve!: (value: { data: [] }) => void;
+    rec.storage.createSignedUrls.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
+    rec.answer('post_list', { data: [photoRow('fixture.jpg')] });
+    const first = data.fetchFeed();
+    await new Promise((done) => setTimeout(done, 0));
+    signIn(OTHER);
+    resolve({ data: [] });
+    expect(await first).toEqual({ posts: [], next: null, error: 'session' });
+  });
+
+  it('classifies a rejected Storage batch as a session failure', async () => {
+    rec.storage.createSignedUrls.mockResolvedValueOnce({ data: null, error: { status: 403, statusCode: 'InvalidJWT' } });
+    rec.answer('post_list', { data: [photoRow('fixture.jpg')] });
+    expect(await data.fetchFeed()).toEqual({ posts: [], next: null, error: 'session' });
+  });
+
+  it('refuses to read or write with a bearer for a different identity', async () => {
+    jest.spyOn(rec.supabase.auth, 'getSession').mockResolvedValue({
+      data: { session: { user: { id: OTHER }, access_token: 'test-other-token' } }, error: null,
+    });
+    expect((await data.fetchFeed()).error).toBe('session');
+    expect((await data.setLiked(POST, true)).error).toBe('network');
+    expect(rec.calls).toEqual([]);
+  });
+
+  it('only writes the like once and rereads with the refreshed bearer from the same session', async () => {
+    jest.spyOn(rec.supabase.auth, 'getSession')
+      .mockResolvedValueOnce({ data: { session: { user: { id: uid }, access_token: 'old-token' } }, error: null })
+      .mockResolvedValueOnce({ data: { session: { user: { id: uid }, access_token: 'new-token' } }, error: null });
+    rec.answer('post_list', { data: row() });
+    expect((await data.setLiked(POST, true)).error).toBeNull();
+    expect(lastCalls()).toEqual([
+      ['likes', ['insert', { post_id: POST }], ['setHeader', 'Authorization', 'Bearer old-token']],
+      ['post_list', ['select', '*'], ['eq', 'id', POST], ['maybeSingle'], ['setHeader', 'Authorization', 'Bearer new-token']],
+    ]);
   });
 
   it('fetchPost reads the post then up to 200 replies oldest first', async () => {
@@ -107,14 +173,14 @@ describe('criterion 13: queries', () => {
   });
 
   it.each([
-    ['like', true, [['likes', ['insert', { post_id: POST }]]]],
-    ['unlike', false, [['likes', ['delete'], ['eq', 'post_id', POST]]]],
+    ['like', true, ['likes', ['insert', { post_id: POST }], pinned]],
+    ['unlike', false, ['likes', ['delete'], ['eq', 'post_id', POST], pinned]],
   ])('setLiked: %s writes only post_id and rereads post_list', async (_n, liked, first) => {
     rec.answer('post_list', { data: row() });
 
     const { post } = await data.setLiked(POST, liked);
 
-    expect(lastCalls()).toEqual([...first, ['post_list', ['select', '*'], ['eq', 'id', POST], ['maybeSingle']]]);
+    expect(lastCalls()).toEqual([first, ['post_list', ['select', '*'], ['eq', 'id', POST], ['maybeSingle'], pinned]]);
     expect(post?.id).toBe(POST);
   });
 
@@ -195,12 +261,13 @@ describe('criterion 13: queries', () => {
     expect((await data.fetchOwnUsername()).username).toBe('lain');
   });
 
-  it('without a session every function returns "network" and calls nothing', async () => {
+  it('without a session calls nothing and classifies the feed error separately', async () => {
     rec.fake.emit('SIGNED_OUT', null);
     const media = { kind: 'photo', uri: 'file:///a', width: 1, height: 1 } as const;
 
+    expect((await data.fetchFeed()).error).toBe('session');
     const results = await Promise.all([
-      data.fetchFeed(), data.fetchPost(POST), data.setLiked(POST, true), data.createPost({ text: 'a', media }),
+      data.fetchPost(POST), data.setLiked(POST, true), data.createPost({ text: 'a', media }),
       data.createReply(POST, 'a'), data.fetchStoryGroups(), data.fetchStories('x'), data.markStorySeen('s'),
       data.sendStoryReply('s', 'a'), data.createStory({ text: 'a', media }), data.fetchOwnUsername(),
       data.setFollowingAuthor(OTHER, true),
@@ -276,11 +343,11 @@ describe('criterion 14: error mapping', () => {
     expect((await data.fetchPost(POST)).error).toBe(code);
   });
 
-  it('feed and story lists fail with "network" for any error', async () => {
+  it('separates denied feed access from story list errors', async () => {
     rec.answer('post_list', { error: { code: '42501' }, status: 403 });
     rec.answer('story_list', { error: { code: '42501' }, status: 403 });
 
-    expect((await data.fetchFeed()).error).toBe('network');
+    expect((await data.fetchFeed()).error).toBe('session');
     expect((await data.fetchStoryGroups()).error).toBe('network');
   });
 
