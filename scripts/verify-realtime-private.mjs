@@ -4,7 +4,16 @@
 // Never prints keys, JWTs, emails, passwords, or user IDs.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
+
+import {
+  assertNotSecretKey,
+  isLocalHostname,
+  loadScriptEnv,
+} from './env-file.mjs';
+
+const PROJECT_ROOT = process.cwd();
 
 const SUBSCRIBE_TIMEOUT_MS = 8_000;
 const EVENT_TIMEOUT_MS = 8_000;
@@ -33,12 +42,6 @@ const SENSITIVE_PAYLOAD_KEYS = new Set([
   'spoof',
 ]);
 
-try {
-  process.loadEnvFile('.env');
-} catch {
-  // Allow environment variables supplied directly by the caller.
-}
-
 function fail(message) {
   console.error(message);
   process.exit(1);
@@ -46,47 +49,34 @@ function fail(message) {
 
 function parseArgs(argv) {
   let allowRemote = false;
+  let envFile = '.env';
+  let explicitEnvFile = false;
   for (const arg of argv) {
     if (arg === '--allow-remote') {
       allowRemote = true;
+    } else if (arg.startsWith('--env-file=')) {
+      const value = arg.slice('--env-file='.length).trim();
+      if (!value) fail('Invalid --env-file value (path is required).');
+      envFile = value;
+      explicitEnvFile = true;
     } else {
-      fail('Unknown option. Supported: --allow-remote');
+      fail('Unknown option. Supported: --allow-remote, --env-file=<path>');
     }
   }
-  return { allowRemote };
+  return { allowRemote, envFile, explicitEnvFile };
 }
 
-function isLocalHostname(hostname) {
-  return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1' || hostname === '[::1]';
-}
-
-function assertNotSecretKey(key) {
-  if (/service_role|sb_secret/i.test(key)) {
-    fail('EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY must not contain a secret or service_role key.');
-  }
-  const parts = key.split('.');
-  if (parts.length === 3) {
-    try {
-      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-      if (payload && typeof payload === 'object') {
-        const role = payload.role;
-        if (role === 'service_role' || (typeof role === 'string' && role !== 'anon')) {
-          fail('EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY must not contain a privileged JWT.');
-        }
-      }
-    } catch {
-      // Non-JSON 3-segment string; allow publishable keys that are not JWTs.
-    }
-  }
-}
-
-function readTargetConfig(allowRemote) {
-  const url = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
-  const publishableKey = (process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '').trim();
+function readTargetConfig(allowRemote, envMap) {
+  const url = (envMap.EXPO_PUBLIC_SUPABASE_URL || '').trim();
+  const publishableKey = (envMap.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '').trim();
   if (!url || !publishableKey) {
     fail('EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY are required.');
   }
-  assertNotSecretKey(publishableKey);
+  try {
+    assertNotSecretKey(publishableKey);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : 'Invalid EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY.');
+  }
   let parsed;
   try {
     parsed = new URL(url);
@@ -97,26 +87,36 @@ function readTargetConfig(allowRemote) {
     fail('Invalid protocol in EXPO_PUBLIC_SUPABASE_URL.');
   }
   const local = isLocalHostname(parsed.hostname);
+  if (local && allowRemote) {
+    fail('Refusing --allow-remote with a local loopback EXPO_PUBLIC_SUPABASE_URL; pass --env-file=.env.online.');
+  }
   if (!local && !allowRemote) {
     fail(`Refusing to run against non-local URL (${parsed.hostname}) without --allow-remote.`);
   }
   if (!local && parsed.protocol !== 'https:') {
     fail('Remote Realtime verification requires an https:// URL.');
   }
-  return { url, publishableKey, local };
+  return { url, publishableKey, local, hostname: parsed.hostname };
 }
 
-function readServiceKey(local) {
-  const direct = (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+function readServiceKey(local, envMap) {
+  const direct = (envMap.SUPABASE_SECRET_KEY || envMap.SUPABASE_SERVICE_ROLE_KEY || '').trim();
   if (direct) return direct;
   if (!local) {
     fail('SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY is required for --allow-remote.');
   }
-  const res = spawnSync('npx supabase status -o env', {
-    shell: true,
-    encoding: 'utf8',
-    env: { ...process.env, DO_NOT_TRACK: '1' },
-  });
+  const res =
+    process.platform === 'win32'
+      ? spawnSync('cmd.exe', ['/d', '/s', '/c', 'npx.cmd', 'supabase', 'status', '-o', 'env'], {
+          shell: false,
+          encoding: 'utf8',
+          env: { ...envMap, DO_NOT_TRACK: '1' },
+        })
+      : spawnSync('npx', ['supabase', 'status', '-o', 'env'], {
+          shell: false,
+          encoding: 'utf8',
+          env: { ...envMap, DO_NOT_TRACK: '1' },
+        });
   if (res.status !== 0 || !res.stdout) {
     fail('Could not read local Supabase status. Is local Supabase running?');
   }
@@ -184,7 +184,15 @@ function isPayloadClean(message) {
   return keys.length === 0;
 }
 
-async function createAndSignIn(admin, url, publishableKey, tag, createdIds, clientsToClose) {
+async function createAndSignIn(
+  admin,
+  url,
+  publishableKey,
+  tag,
+  createdIds,
+  createdUsernames,
+  clientsToClose,
+) {
   const suffix = randomBytes(6).toString('hex');
   const email = `rt_${tag}_${suffix}@verify.invalid`;
   const password = `Rt!${randomBytes(16).toString('hex')}9a`;
@@ -202,6 +210,7 @@ async function createAndSignIn(admin, url, publishableKey, tag, createdIds, clie
   const userId = created.data.user.id;
   // Track immediately so finally always deletes the user even if sign-in/setAuth fails.
   createdIds.push(userId);
+  createdUsernames.push(username);
   const client = makeClient(url, publishableKey);
   clientsToClose.push(client);
   const signedIn = await client.auth.signInWithPassword({ email, password });
@@ -212,17 +221,76 @@ async function createAndSignIn(admin, url, publishableKey, tag, createdIds, clie
   return { userId, client, accessToken: signedIn.data.session.access_token };
 }
 
+export async function verifyRemainingProfiles({ admin, anonClient, createdIds, createdUsernames }) {
+  if (!Array.isArray(createdIds) || createdIds.length === 0) return 0;
+
+  let profRes;
+  try {
+    profRes = await admin.from('profiles').select('id').in('id', createdIds);
+  } catch {
+    return -1;
+  }
+
+  if (profRes && !profRes.error && Array.isArray(profRes.data)) {
+    return profRes.data.length;
+  }
+
+  // Supabase Cloud projects may omit SELECT on public.profiles for service_role (42501).
+  // Fall back fail-closed to public.is_username_available (SECURITY DEFINER, granted to anon),
+  // verifying directly that every created fixture username is absent from public.profiles.
+  if (profRes?.error?.code !== '42501') {
+    return -1;
+  }
+
+  if (
+    !anonClient ||
+    !Array.isArray(createdUsernames) ||
+    createdUsernames.length === 0 ||
+    createdUsernames.length !== createdIds.length
+  ) {
+    return -1;
+  }
+
+  let remaining = 0;
+  for (const username of createdUsernames) {
+    if (typeof username !== 'string' || !username.trim()) {
+      return -1;
+    }
+    let rpcRes;
+    try {
+      rpcRes = await anonClient.rpc('is_username_available', { p_username: username });
+    } catch {
+      return -1;
+    }
+    if (!rpcRes || rpcRes.error || typeof rpcRes.data !== 'boolean') {
+      return -1;
+    }
+    if (rpcRes.data !== true) {
+      remaining += 1;
+    }
+  }
+  return remaining;
+}
+
 async function main() {
   if (typeof globalThis.WebSocket !== 'function') {
     fail('Node WebSocket support (Node 22+) is required.');
   }
-  const { allowRemote } = parseArgs(process.argv.slice(2));
-  const { url, publishableKey, local } = readTargetConfig(allowRemote);
-  const serviceKey = readServiceKey(local);
+  const { allowRemote, envFile, explicitEnvFile } = parseArgs(process.argv.slice(2));
+  let loaded;
+  try {
+    loaded = loadScriptEnv(PROJECT_ROOT, envFile, explicitEnvFile);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : 'Failed to load env file.');
+  }
+  const envMap = loaded.env;
+  const { url, publishableKey, local, hostname } = readTargetConfig(allowRemote, envMap);
+  const serviceKey = readServiceKey(local, envMap);
 
   const admin = makeClient(url, serviceKey);
   const anonClient = makeClient(url, publishableKey);
   const createdIds = [];
+  const createdUsernames = [];
   const clientsToClose = [anonClient];
 
   let publicRejected = false;
@@ -236,9 +304,33 @@ async function main() {
   let runError = null;
 
   try {
-    const rec = await createAndSignIn(admin, url, publishableKey, 'rec', createdIds, clientsToClose);
-    const actor = await createAndSignIn(admin, url, publishableKey, 'act', createdIds, clientsToClose);
-    const other = await createAndSignIn(admin, url, publishableKey, 'oth', createdIds, clientsToClose);
+    const rec = await createAndSignIn(
+      admin,
+      url,
+      publishableKey,
+      'rec',
+      createdIds,
+      createdUsernames,
+      clientsToClose,
+    );
+    const actor = await createAndSignIn(
+      admin,
+      url,
+      publishableKey,
+      'act',
+      createdIds,
+      createdUsernames,
+      clientsToClose,
+    );
+    const other = await createAndSignIn(
+      admin,
+      url,
+      publishableKey,
+      'oth',
+      createdIds,
+      createdUsernames,
+      clientsToClose,
+    );
 
     const recTopic = `notifications:${rec.userId}`;
     const otherTopic = `notifications:${other.userId}`;
@@ -356,15 +448,14 @@ async function main() {
     if (createdIds.length > 0) {
       for (const uid of createdIds) {
         const check = await admin.auth.admin.getUserById(uid).catch(() => null);
-        if (check && !check.error && check.data?.user) remainingUsers += 1;
+        if (check?.error?.status !== 404 || check.data?.user) remainingUsers += 1;
       }
-      const prof = await admin
-        .from('profiles')
-        .select('id')
-        .in('id', createdIds)
-        .then((res) => (Array.isArray(res.data) ? res.data.length : -1))
-        .catch(() => -1);
-      remainingProfiles = prof;
+      remainingProfiles = await verifyRemainingProfiles({
+        admin,
+        anonClient,
+        createdIds,
+        createdUsernames,
+      });
     }
     cleanupPassed = deleteOk && remainingUsers === 0 && remainingProfiles === 0;
   }
@@ -381,7 +472,7 @@ async function main() {
     cleanupPassed;
 
   const summary =
-    `${allPassed ? 'PASS' : 'FAIL'} ` +
+    `${allPassed ? 'PASS' : 'FAIL'} target=${hostname} ` +
     `public_rejected=${publicRejected} ` +
     `other_private_rejected=${otherPrivateRejected} ` +
     `anon_rejected=${anonRejected} ` +
@@ -401,7 +492,9 @@ async function main() {
   }
 }
 
-main().catch(() => {
-  console.error('FAIL Realtime private verification exited unexpectedly.');
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    console.error('FAIL Realtime private verification exited unexpectedly.');
+    process.exit(1);
+  });
+}

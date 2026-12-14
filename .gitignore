@@ -46,7 +46,14 @@ yarn-error.*
 # secrets
 .env
 .env.*
+.env.online
+.env.production
+.env.remote
 !.env.example
+google-services.json
+android/app/google-services.json
+*firebase-adminsdk*.json
+*-firebase-adminsdk-*.json
 
 # local tooling output
 /.codex/verification/

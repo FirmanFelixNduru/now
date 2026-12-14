@@ -1,5 +1,6 @@
-// Expo config plugin & local sync helper for free standalone Android release APK builds.
-// Contract: docs/contracts/F8-1-apk-release.md, section 2.
+// Expo config plugin & local sync helper for free standalone Android release APK builds
+// and conditional Firebase google-services.json integration (AGP 9.x compatible).
+// Contracts: docs/contracts/F8-1-apk-release.md §2, docs/contracts/F8-online-firebase.md §3.2.
 // Idempotent: safe to run repeatedly during prebuild or local Gradle sync without duplicating blocks.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -8,7 +9,13 @@ const {
   withAppBuildGradle,
   withDangerousMod,
   withGradleProperties,
+  withProjectBuildGradle,
 } = require('@expo/config-plugins');
+
+const EXPECTED_ANDROID_PACKAGE = 'id.now.app';
+const GOOGLE_SERVICES_VERSION = '4.6.0';
+const GOOGLE_SERVICES_CLASSPATH = `com.google.gms:google-services:${GOOGLE_SERVICES_VERSION}`;
+const GOOGLE_SERVICES_PLUGIN = 'com.google.gms.google-services';
 
 const RELEASE_MANIFEST_XML = `<manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
@@ -113,6 +120,20 @@ tasks.configureEach { task ->
 }
 ${NINJA_END}`;
 
+const GS_CLASSPATH_START = '// [now-google-services-classpath-start]';
+const GS_CLASSPATH_END = '// [now-google-services-classpath-end]';
+const GS_CLASSPATH_BLOCK = `    ${GS_CLASSPATH_START}
+    classpath('${GOOGLE_SERVICES_CLASSPATH}')
+    ${GS_CLASSPATH_END}`;
+
+const GS_APPLY_START = '// [now-google-services-apply-start]';
+const GS_APPLY_END = '// [now-google-services-apply-end]';
+const GS_APPLY_BLOCK = `${GS_APPLY_START}
+if (file('google-services.json').exists()) {
+    apply plugin: '${GOOGLE_SERVICES_PLUGIN}'
+}
+${GS_APPLY_END}`;
+
 const PROGUARD_START = '# [now-release-proguard-start]';
 const PROGUARD_END = '# [now-release-proguard-end]';
 const PROGUARD_EXTRA_RULES = `${PROGUARD_START}
@@ -131,7 +152,96 @@ function replaceOrAppendMarkerBlock(source, startMarker, endMarker, block) {
   return `${source.trimEnd()}\n\n${block}\n`;
 }
 
-function patchAppBuildGradle(source) {
+function removeMarkerBlock(source, startMarker, endMarker) {
+  const startIdx = source.indexOf(startMarker);
+  const endIdx = source.indexOf(endMarker);
+  if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) {
+    return source;
+  }
+  // Strip leading horizontal whitespace on the marker start line and trailing newline(s).
+  let lineStart = startIdx;
+  while (lineStart > 0 && (source[lineStart - 1] === ' ' || source[lineStart - 1] === '\t')) {
+    lineStart -= 1;
+  }
+  let afterEnd = endIdx + endMarker.length;
+  if (source[afterEnd] === '\r') afterEnd += 1;
+  if (source[afterEnd] === '\n') afterEnd += 1;
+  const before = source.slice(0, lineStart);
+  const after = source.slice(afterEnd);
+  if (!after.trim()) {
+    return `${before.trimEnd()}\n`;
+  }
+  return `${before}${after}`;
+}
+
+function validateGoogleServicesFile(filePath) {
+  let rawText;
+  let parsed;
+  try {
+    rawText = fs.readFileSync(filePath, 'utf8');
+    parsed = JSON.parse(rawText);
+  } catch {
+    throw new Error('Invalid google-services.json: failed to read or parse JSON.');
+  }
+  if (
+    parsed?.type === 'service_account' ||
+    typeof parsed?.private_key === 'string' ||
+    /BEGIN\s+(?:RSA\s+|EC\s+)?PRIVATE\s+KEY/i.test(rawText)
+  ) {
+    throw new Error('Refusing google-services.json: file appears to contain a Firebase service account private key.');
+  }
+  const projectId =
+    typeof parsed?.project_info?.project_id === 'string' ? parsed.project_info.project_id.trim() : '';
+  const projectNumber =
+    typeof parsed?.project_info?.project_number === 'string'
+      ? parsed.project_info.project_number.trim()
+      : '';
+  if (!projectId || !projectNumber) {
+    throw new Error('Invalid google-services.json: missing project_info.project_id or project_number.');
+  }
+  const clients = Array.isArray(parsed?.client) ? parsed.client : [];
+  const matched = clients.find(
+    (entry) => entry?.client_info?.android_client_info?.package_name === EXPECTED_ANDROID_PACKAGE,
+  );
+  if (!matched) {
+    throw new Error(`Invalid google-services.json: no client entry matches package_name "${EXPECTED_ANDROID_PACKAGE}".`);
+  }
+  const mobileSdkAppId =
+    typeof matched?.client_info?.mobilesdk_app_id === 'string'
+      ? matched.client_info.mobilesdk_app_id.trim()
+      : '';
+  const apiKeys = Array.isArray(matched?.api_key) ? matched.api_key : [];
+  const hasApiKey = apiKeys.some(
+    (item) => typeof item?.current_key === 'string' && item.current_key.trim().length > 0,
+  );
+  if (!mobileSdkAppId || !hasApiKey) {
+    throw new Error('Invalid google-services.json: missing mobilesdk_app_id or api_key for id.now.app.');
+  }
+  return { valid: true };
+}
+
+function patchProjectBuildGradle(source, enableGoogleServices = false) {
+  if (!enableGoogleServices) {
+    return removeMarkerBlock(source, GS_CLASSPATH_START, GS_CLASSPATH_END);
+  }
+  const startIdx = source.indexOf(GS_CLASSPATH_START);
+  const endIdx = source.indexOf(GS_CLASSPATH_END);
+  if (startIdx !== -1 && endIdx !== -1 && endIdx >= startIdx) {
+    let lineStart = startIdx;
+    while (lineStart > 0 && (source[lineStart - 1] === ' ' || source[lineStart - 1] === '\t')) {
+      lineStart -= 1;
+    }
+    return `${source.slice(0, lineStart)}${GS_CLASSPATH_BLOCK}${source.slice(endIdx + GS_CLASSPATH_END.length)}`;
+  }
+  const depsRe = /(buildscript\s*\{[\s\S]*?dependencies\s*\{)/;
+  if (!depsRe.test(source)) {
+    throw new Error('Could not find buildscript dependencies block in android/build.gradle.');
+  }
+  return source.replace(depsRe, `$1\n${GS_CLASSPATH_BLOCK}`);
+}
+
+function patchAppBuildGradle(source, options = {}) {
+  const enableGoogleServices = Boolean(options?.enableGoogleServices);
   let out = source;
 
   // 1. Insert or update signing helper block right before `android {`.
@@ -199,6 +309,13 @@ function patchAppBuildGradle(source) {
   }
   out = replaceOrAppendMarkerBlock(out, NINJA_START, NINJA_END, NINJA_WORKAROUND_BLOCK);
 
+  // 7. Conditionally apply Google Services Gradle plugin only when root google-services.json is active.
+  if (enableGoogleServices) {
+    out = replaceOrAppendMarkerBlock(out, GS_APPLY_START, GS_APPLY_END, GS_APPLY_BLOCK);
+  } else {
+    out = removeMarkerBlock(out, GS_APPLY_START, GS_APPLY_END);
+  }
+
   return out;
 }
 
@@ -247,6 +364,25 @@ function writeNetworkSecurityConfig(androidRoot) {
   }
 }
 
+function syncGoogleServicesFile(projectRoot, androidRoot) {
+  const sourcePath = path.join(projectRoot, 'google-services.json');
+  const destPath = path.join(androidRoot, 'app', 'google-services.json');
+  if (fs.existsSync(sourcePath)) {
+    validateGoogleServicesFile(sourcePath);
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    const srcBuf = fs.readFileSync(sourcePath);
+    const dstBuf = fs.existsSync(destPath) ? fs.readFileSync(destPath) : null;
+    if (!dstBuf || !srcBuf.equals(dstBuf)) {
+      fs.writeFileSync(destPath, srcBuf);
+    }
+    return true;
+  }
+  if (fs.existsSync(destPath)) {
+    fs.unlinkSync(destPath);
+  }
+  return false;
+}
+
 function syncAndroidReleaseFiles(projectRoot) {
   const androidRoot = path.join(projectRoot, 'android');
   if (!fs.existsSync(androidRoot)) {
@@ -254,6 +390,15 @@ function syncAndroidReleaseFiles(projectRoot) {
   }
   writeNetworkSecurityConfig(androidRoot);
   writeReleaseManifestOverlay(androidRoot);
+
+  const firebaseEnabled = syncGoogleServicesFile(projectRoot, androidRoot);
+
+  const projectBuildGradlePath = path.join(androidRoot, 'build.gradle');
+  if (fs.existsSync(projectBuildGradlePath)) {
+    const prev = fs.readFileSync(projectBuildGradlePath, 'utf8');
+    const next = patchProjectBuildGradle(prev, firebaseEnabled);
+    if (next !== prev) fs.writeFileSync(projectBuildGradlePath, next, 'utf8');
+  }
 
   const manifestPath = path.join(androidRoot, 'app', 'src', 'main', 'AndroidManifest.xml');
   if (fs.existsSync(manifestPath)) {
@@ -265,7 +410,7 @@ function syncAndroidReleaseFiles(projectRoot) {
   const buildGradlePath = path.join(androidRoot, 'app', 'build.gradle');
   if (fs.existsSync(buildGradlePath)) {
     const prev = fs.readFileSync(buildGradlePath, 'utf8');
-    const next = patchAppBuildGradle(prev);
+    const next = patchAppBuildGradle(prev, { enableGoogleServices: firebaseEnabled });
     if (next !== prev) fs.writeFileSync(buildGradlePath, next, 'utf8');
   }
 
@@ -284,6 +429,12 @@ function syncAndroidReleaseFiles(projectRoot) {
       : `${prev.trimEnd()}\nandroid.minSdkVersion=26\n`;
     if (next !== prev) fs.writeFileSync(gradlePropsPath, next, 'utf8');
   }
+
+  return { firebaseEnabled };
+}
+
+function hasRootGoogleServices(projectRoot) {
+  return fs.existsSync(path.join(projectRoot, 'google-services.json'));
 }
 
 function withAndroidRelease(config) {
@@ -301,11 +452,21 @@ function withAndroidRelease(config) {
     return mod;
   });
 
+  config = withProjectBuildGradle(config, (mod) => {
+    if (mod.modResults.language !== 'groovy') {
+      throw new Error('withAndroidRelease expects Groovy android/build.gradle.');
+    }
+    const enableGoogleServices = hasRootGoogleServices(mod.modRequest.projectRoot);
+    mod.modResults.contents = patchProjectBuildGradle(mod.modResults.contents, enableGoogleServices);
+    return mod;
+  });
+
   config = withAppBuildGradle(config, (mod) => {
     if (mod.modResults.language !== 'groovy') {
       throw new Error('withAndroidRelease expects Groovy android/app/build.gradle.');
     }
-    mod.modResults.contents = patchAppBuildGradle(mod.modResults.contents);
+    const enableGoogleServices = hasRootGoogleServices(mod.modRequest.projectRoot);
+    mod.modResults.contents = patchAppBuildGradle(mod.modResults.contents, { enableGoogleServices });
     return mod;
   });
 
@@ -327,6 +488,7 @@ function withAndroidRelease(config) {
       const androidRoot = mod.modRequest.platformProjectRoot;
       writeNetworkSecurityConfig(androidRoot);
       writeReleaseManifestOverlay(androidRoot);
+      syncGoogleServicesFile(mod.modRequest.projectRoot, androidRoot);
       const proguardPath = path.join(androidRoot, 'app', 'proguard-rules.pro');
       if (fs.existsSync(proguardPath)) {
         const prev = fs.readFileSync(proguardPath, 'utf8');
@@ -340,7 +502,11 @@ function withAndroidRelease(config) {
   return config;
 }
 
+withAndroidRelease.GOOGLE_SERVICES_VERSION = GOOGLE_SERVICES_VERSION;
 withAndroidRelease.syncAndroidReleaseFiles = syncAndroidReleaseFiles;
+withAndroidRelease.syncGoogleServicesFile = syncGoogleServicesFile;
+withAndroidRelease.validateGoogleServicesFile = validateGoogleServicesFile;
+withAndroidRelease.patchProjectBuildGradle = patchProjectBuildGradle;
 withAndroidRelease.patchAppBuildGradle = patchAppBuildGradle;
 withAndroidRelease.patchManifestXml = patchManifestXml;
 withAndroidRelease.patchProguardRules = patchProguardRules;

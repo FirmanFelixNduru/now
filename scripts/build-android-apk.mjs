@@ -1,15 +1,27 @@
-// Builds and verifies a free, standalone (no Metro) local Android release APK.
-// Contract: docs/contracts/F8-1-apk-release.md, section 2.
-// Never prints keystore passwords, keys, or secrets; refuses tracked keystores.
+// Builds and verifies a free, standalone (no Metro) Android release APK (local or online target).
+// Contracts: docs/contracts/F8-1-apk-release.md §2, docs/contracts/F8-online-firebase.md §3.3.
+// Never prints keystore passwords, keys, Firebase credentials, or secrets; refuses tracked secrets.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 
+import {
+  assertGitIgnored,
+  assertNotSecretKey,
+  isLocalHostname,
+  loadScriptEnv,
+  SERVER_SECRET_ENV_KEYS,
+} from './env-file.mjs';
+
 const require = createRequire(import.meta.url);
-const { syncAndroidReleaseFiles } = require('./with-android-release.cjs');
+const {
+  syncAndroidReleaseFiles,
+  validateGoogleServicesFile,
+} = require('./with-android-release.cjs');
 
 const PROJECT_ROOT = process.cwd();
 const ANDROID_DIR = path.join(PROJECT_ROOT, 'android');
@@ -20,6 +32,7 @@ const DEFAULT_KEYSTORE_PATH = path.join(APP_DIR, DEFAULT_KEYSTORE_NAME);
 const DEFAULT_KEY_ALIAS = 'now-release';
 const RELEASE_APK_SOURCE = path.join(APP_DIR, 'build', 'outputs', 'apk', 'release', 'app-release.apk');
 const DIST_APK_DIR = path.join(PROJECT_ROOT, 'dist', 'apk');
+const ROOT_GOOGLE_SERVICES_PATH = path.join(PROJECT_ROOT, 'google-services.json');
 
 const ABI_PRESETS = {
   x86_64: ['x86_64'],
@@ -30,27 +43,34 @@ const ABI_PRESETS = {
 // Hermes HBC bytecode magic bytes (little-endian 0x1f1903c103bc1fc6).
 const HERMES_MAGIC = Buffer.from([0xc6, 0x1f, 0xbc, 0x03, 0xc1, 0x03, 0x19, 0x1f]);
 
-try {
-  process.loadEnvFile(path.join(PROJECT_ROOT, '.env'));
-} catch {
-  // Allow environment variables supplied directly by the caller.
-}
+class BuildError extends Error {}
 
 function fail(message) {
-  console.error(message);
-  process.exit(1);
+  throw new BuildError(message);
 }
 
 function parseArgs(argv) {
   let abiPreset = 'arm64-v8a';
   let dryRun = false;
   let skipVerify = false;
+  let requireFirebase = false;
+  let envFile = '.env';
+  let explicitEnvFile = false;
 
   for (const arg of argv) {
     if (arg === '--dry-run') {
       dryRun = true;
     } else if (arg === '--skip-verify') {
       skipVerify = true;
+    } else if (arg === '--require-firebase') {
+      requireFirebase = true;
+    } else if (arg.startsWith('--env-file=')) {
+      const value = arg.slice('--env-file='.length).trim();
+      if (!value) {
+        fail('Invalid --env-file value (path is required).');
+      }
+      envFile = value;
+      explicitEnvFile = true;
     } else if (arg.startsWith('--abi=')) {
       const value = arg.slice('--abi='.length).trim();
       if (!Object.prototype.hasOwnProperty.call(ABI_PRESETS, value)) {
@@ -58,37 +78,32 @@ function parseArgs(argv) {
       }
       abiPreset = value;
     } else {
-      fail('Unknown option. Supported: --abi=x86_64|arm64-v8a|universal, --dry-run, --skip-verify');
+      fail(
+        'Unknown option. Supported: --abi=x86_64|arm64-v8a|universal, --env-file=<path>, --require-firebase, --dry-run, --skip-verify',
+      );
     }
   }
-  return { abiPreset, abis: ABI_PRESETS[abiPreset], dryRun, skipVerify };
+  return {
+    abiPreset,
+    abis: ABI_PRESETS[abiPreset],
+    dryRun,
+    skipVerify,
+    requireFirebase,
+    envFile,
+    explicitEnvFile,
+  };
 }
 
-function assertNotSecretKey(key) {
-  if (/service_role|sb_secret/i.test(key)) {
-    fail('Refusing to bundle a service_role or sb_secret key into EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY.');
-  }
-  const parts = key.split('.');
-  if (parts.length === 3) {
-    try {
-      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-      if (payload && typeof payload === 'object') {
-        const role = payload.role;
-        if (role === 'service_role' || (typeof role === 'string' && role !== 'anon')) {
-          fail('Refusing to bundle a privileged JWT into EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY.');
-        }
-      }
-    } catch {
-      // Non-JSON 3-segment string; allow publishable keys that are not JWTs.
+function validateEnv(buildEnv, fileVars = Object.create(null)) {
+  for (const [name, value] of Object.entries(fileVars)) {
+    if (SERVER_SECRET_ENV_KEYS.includes(name.toUpperCase()) && value.trim()) {
+      fail(`Refusing to load server secret (${name}) from an APK build env file.`);
     }
   }
-}
-
-function validateEnv() {
-  const url = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
-  const key = (process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '').trim();
+  const url = (buildEnv.EXPO_PUBLIC_SUPABASE_URL || '').trim();
+  const key = (buildEnv.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '').trim();
   if (!url || !key) {
-    fail('EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY are required in .env.');
+    fail('EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY are required.');
   }
   let parsed;
   try {
@@ -99,24 +114,52 @@ function validateEnv() {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     fail('EXPO_PUBLIC_SUPABASE_URL must use http:// or https://.');
   }
-  if (parsed.protocol === 'http:' && parsed.hostname !== '127.0.0.1' && parsed.hostname !== 'localhost') {
+  const isLocal = isLocalHostname(parsed.hostname);
+  if (!isLocal && parsed.protocol !== 'https:') {
     fail('Non-local EXPO_PUBLIC_SUPABASE_URL must use https:// for release APK builds.');
   }
-  assertNotSecretKey(key);
-}
-
-function isInsideProject(targetPath) {
-  const rel = path.relative(PROJECT_ROOT, path.resolve(targetPath));
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
-}
-
-function assertGitIgnored(targetPath, label) {
-  if (!isInsideProject(targetPath)) return;
-  const rel = path.relative(PROJECT_ROOT, path.resolve(targetPath)).replace(/\\/g, '/');
-  const res = spawnSync('git', ['check-ignore', '-q', '--', rel], { cwd: PROJECT_ROOT, encoding: 'utf8' });
-  if (res.status !== 0) {
-    fail(`Refusing to proceed: ${label} (${rel}) is NOT ignored by git.`);
+  try {
+    for (const [envKey, envVal] of Object.entries(buildEnv)) {
+      if (envKey.toUpperCase().startsWith('EXPO_PUBLIC_') && typeof envVal === 'string' && envVal.trim()) {
+        assertNotSecretKey(envVal.trim(), envKey);
+      }
+    }
+  } catch (err) {
+    fail(err instanceof Error ? err.message : 'Invalid EXPO_PUBLIC_* value.');
   }
+  return { url, publishableKey: key, hostname: parsed.hostname, isLocal };
+}
+
+function sanitizeBuildChildEnv(buildEnv, explicitEnvFile) {
+  const clean = { ...buildEnv };
+  for (const key of Object.keys(clean)) {
+    const name = key.toUpperCase();
+    if (SERVER_SECRET_ENV_KEYS.includes(name) || /^PG[A-Z_]+$/.test(name)) {
+      delete clean[key];
+    }
+  }
+  if (explicitEnvFile) {
+    // Prevent @expo/env inside Gradle export:embed from reading local .env / .env.production fallbacks.
+    clean.EXPO_NO_DOTENV = '1';
+  }
+  return clean;
+}
+
+function checkFirebaseConfig(requireFirebase) {
+  const hasFile = fs.existsSync(ROOT_GOOGLE_SERVICES_PATH);
+  if (!hasFile) {
+    if (requireFirebase) {
+      fail('--require-firebase was set, but ./google-services.json was not found in project root.');
+    }
+    return { firebaseEnabled: false };
+  }
+  try {
+    assertGitIgnored(PROJECT_ROOT, ROOT_GOOGLE_SERVICES_PATH, 'google-services.json');
+    validateGoogleServicesFile(ROOT_GOOGLE_SERVICES_PATH);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : 'Invalid ./google-services.json configuration.');
+  }
+  return { firebaseEnabled: true };
 }
 
 function parseProperties(filePath) {
@@ -132,11 +175,11 @@ function parseProperties(filePath) {
   return map;
 }
 
-function ensureLocalKeystore(dryRun) {
-  const envStoreFile = (process.env.NOW_RELEASE_STORE_FILE || '').trim();
-  const envStorePass = (process.env.NOW_RELEASE_STORE_PASSWORD || '').trim();
-  const envKeyAlias = (process.env.NOW_RELEASE_KEY_ALIAS || '').trim();
-  const envKeyPass = (process.env.NOW_RELEASE_KEY_PASSWORD || '').trim();
+function ensureLocalKeystore(dryRun, buildEnv) {
+  const envStoreFile = (buildEnv.NOW_RELEASE_STORE_FILE || '').trim();
+  const envStorePass = (buildEnv.NOW_RELEASE_STORE_PASSWORD || '').trim();
+  const envKeyAlias = (buildEnv.NOW_RELEASE_KEY_ALIAS || '').trim();
+  const envKeyPass = (buildEnv.NOW_RELEASE_KEY_PASSWORD || '').trim();
 
   if (envStoreFile || envStorePass || envKeyAlias || envKeyPass) {
     if (!envStoreFile || !envStorePass || !envKeyAlias || !envKeyPass) {
@@ -146,12 +189,12 @@ function ensureLocalKeystore(dryRun) {
     if (!fs.existsSync(resolved)) {
       fail('NOW_RELEASE_STORE_FILE does not exist.');
     }
-    assertGitIgnored(resolved, 'release keystore');
+    assertGitIgnored(PROJECT_ROOT, resolved, 'release keystore');
     return { source: 'env', keystorePath: resolved };
   }
 
   if (fs.existsSync(KEYSTORE_PROPS_PATH)) {
-    assertGitIgnored(KEYSTORE_PROPS_PATH, 'keystore.properties');
+    assertGitIgnored(PROJECT_ROOT, KEYSTORE_PROPS_PATH, 'keystore.properties');
     const props = parseProperties(KEYSTORE_PROPS_PATH);
     if (!props.storeFile || !props.storePassword || !props.keyAlias || !props.keyPassword) {
       fail('android/keystore.properties is incomplete.');
@@ -162,7 +205,7 @@ function ensureLocalKeystore(dryRun) {
     if (!fs.existsSync(resolved)) {
       fail('Keystore referenced by android/keystore.properties was not found.');
     }
-    assertGitIgnored(resolved, 'release keystore');
+    assertGitIgnored(PROJECT_ROOT, resolved, 'release keystore');
     return { source: 'local-properties', keystorePath: resolved };
   }
 
@@ -171,8 +214,8 @@ function ensureLocalKeystore(dryRun) {
   }
 
   // Generate a fresh free local PKCS12 release keystore using JDK keytool.
-  assertGitIgnored(KEYSTORE_PROPS_PATH, 'keystore.properties');
-  assertGitIgnored(DEFAULT_KEYSTORE_PATH, 'release keystore');
+  assertGitIgnored(PROJECT_ROOT, KEYSTORE_PROPS_PATH, 'keystore.properties');
+  assertGitIgnored(PROJECT_ROOT, DEFAULT_KEYSTORE_PATH, 'release keystore');
   if (fs.existsSync(DEFAULT_KEYSTORE_PATH)) {
     fail('Keystore exists without android/keystore.properties. Provide NOW_RELEASE_* or remove orphaned keystore.');
   }
@@ -203,7 +246,8 @@ function ensureLocalKeystore(dryRun) {
     {
       cwd: APP_DIR,
       encoding: 'utf8',
-      env: { ...process.env, NOW_KEYTOOL_PASS: password },
+      env: { ...buildEnv, NOW_KEYTOOL_PASS: password },
+      shell: false,
     },
   );
   if (gen.status !== 0 || !fs.existsSync(DEFAULT_KEYSTORE_PATH)) {
@@ -222,11 +266,11 @@ function ensureLocalKeystore(dryRun) {
   return { source: 'generated-local', keystorePath: DEFAULT_KEYSTORE_PATH };
 }
 
-function resolveAndroidSdkDir() {
+function resolveAndroidSdkDir(buildEnv) {
   const candidates = [
-    process.env.ANDROID_HOME,
-    process.env.ANDROID_SDK_ROOT,
-    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk') : '',
+    buildEnv.ANDROID_HOME,
+    buildEnv.ANDROID_SDK_ROOT,
+    buildEnv.LOCALAPPDATA ? path.join(buildEnv.LOCALAPPDATA, 'Android', 'Sdk') : '',
   ].filter(Boolean);
   for (const dir of candidates) {
     if (fs.existsSync(dir)) return dir;
@@ -234,8 +278,8 @@ function resolveAndroidSdkDir() {
   return null;
 }
 
-function findAndroidBuildTool(toolNames) {
-  const sdk = resolveAndroidSdkDir();
+function findAndroidBuildTool(buildEnv, toolNames) {
+  const sdk = resolveAndroidSdkDir(buildEnv);
   if (!sdk) return null;
   const buildToolsDir = path.join(sdk, 'build-tools');
   if (!fs.existsSync(buildToolsDir)) return null;
@@ -252,8 +296,8 @@ function findAndroidBuildTool(toolNames) {
   return null;
 }
 
-// Minimal ZIP reader for verifying APK contents (Hermes bundle magic & native ABI libraries).
-function inspectApkZip(apkPath, expectedAbis) {
+// Minimal ZIP reader for verifying APK contents (Hermes bundle magic, target host, & native ABI libraries).
+function inspectApkZip(apkPath, expectedAbis, envInfo, serverSecrets) {
   const buf = fs.readFileSync(apkPath);
   const minEocd = Math.max(0, buf.length - 65557);
   let eocdOffset = -1;
@@ -305,18 +349,38 @@ function inspectApkZip(apkPath, expectedAbis) {
   const dataStart = lfh + 30 + lfhNameLen + lfhExtraLen;
   const compressed = buf.subarray(dataStart, dataStart + hermesBundleEntry.compSize);
 
-  let headerBytes;
+  let bundleBuf;
   if (hermesBundleEntry.method === 0) {
-    headerBytes = compressed.subarray(0, HERMES_MAGIC.length);
+    bundleBuf = compressed;
   } else if (hermesBundleEntry.method === 8) {
-    const inflated = zlib.inflateRawSync(compressed);
-    headerBytes = inflated.subarray(0, HERMES_MAGIC.length);
+    bundleBuf = zlib.inflateRawSync(compressed);
   } else {
     fail(`APK verification failed: unsupported ZIP compression method (${hermesBundleEntry.method}).`);
   }
 
+  const headerBytes = bundleBuf.subarray(0, HERMES_MAGIC.length);
   if (!headerBytes.equals(HERMES_MAGIC)) {
     fail('APK verification failed: assets/index.android.bundle is not valid Hermes bytecode.');
+  }
+
+  if (!bundleBuf.includes(envInfo.url) || !bundleBuf.includes(envInfo.publishableKey)) {
+    fail('APK verification failed: Hermes bundle does not contain the selected Supabase URL and publishable key.');
+  }
+  // The Supabase SDK includes the sb_secret_ prefix for key-type detection.
+  if (
+    serverSecrets.some((secret) => bundleBuf.includes(secret)) ||
+    /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----\r?\n[A-Za-z0-9+/]{32}/.test(bundleBuf.toString('latin1'))
+  ) {
+    fail('APK verification failed: Hermes bundle contains a forbidden secret marker.');
+  }
+  if (!envInfo.isLocal) {
+    if (
+      bundleBuf.includes(Buffer.from('http://127.0.0.1:54321', 'utf8')) ||
+      bundleBuf.includes(Buffer.from('http://localhost:54321', 'utf8')) ||
+      bundleBuf.includes(Buffer.from(`http://${envInfo.hostname}`, 'utf8'))
+    ) {
+      fail('APK verification failed: online APK bundle unexpectedly references local loopback or cleartext HTTP URL.');
+    }
   }
 
   for (const abi of expectedAbis) {
@@ -345,10 +409,35 @@ function spawnWinSafe(command, args, options = {}) {
   return spawnSync(command, args, { ...options, shell: false });
 }
 
-function verifyApk(apkPath, expectedAbis) {
-  const apksignerJar = findAndroidBuildTool([path.join('lib', 'apksigner.jar')]);
-  const apksigner = findAndroidBuildTool(['apksigner.bat', 'apksigner']);
-  const aapt2 = findAndroidBuildTool(['aapt2.exe', 'aapt2']);
+export function hasEmbeddedFirebaseResources(aapt2Output) {
+  const hasGoogleAppId = /(?:^|[\s:])string\/google_app_id\b/m.test(aapt2Output);
+  const hasSenderId = /(?:^|[\s:])string\/gcm_defaultSenderId\b/m.test(aapt2Output);
+  return { hasGoogleAppId, hasSenderId };
+}
+
+function verifyFirebaseResources(aapt2, apkPath, buildEnv) {
+  const res = spawnSync(aapt2, ['dump', 'resources', apkPath], {
+    encoding: 'utf8',
+    shell: false,
+    env: buildEnv,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (res.status !== 0) {
+    fail('APK verification failed: aapt2 dump resources exited non-zero.');
+  }
+  const { hasGoogleAppId, hasSenderId } = hasEmbeddedFirebaseResources(res.stdout || '');
+  if (!hasGoogleAppId || !hasSenderId) {
+    fail(
+      `APK verification failed: embedded Firebase resources missing (google_app_id=${hasGoogleAppId}, gcm_defaultSenderId=${hasSenderId}).`,
+    );
+  }
+  return { hasGoogleAppId, hasSenderId };
+}
+
+function verifyApk(apkPath, expectedAbis, buildEnv, envInfo, firebaseEnabled, serverSecrets) {
+  const apksignerJar = findAndroidBuildTool(buildEnv, [path.join('lib', 'apksigner.jar')]);
+  const apksigner = findAndroidBuildTool(buildEnv, ['apksigner.bat', 'apksigner']);
+  const aapt2 = findAndroidBuildTool(buildEnv, ['aapt2.exe', 'aapt2']);
   if ((!apksignerJar && !apksigner) || !aapt2) {
     fail('Could not locate apksigner and aapt2 in Android SDK build-tools.');
   }
@@ -357,9 +446,11 @@ function verifyApk(apkPath, expectedAbis) {
     ? spawnSync('java', ['-jar', apksignerJar, 'verify', '--verbose', '--print-certs', apkPath], {
         encoding: 'utf8',
         shell: false,
+        env: buildEnv,
       })
     : spawnWinSafe(apksigner, ['verify', '--verbose', '--print-certs', apkPath], {
         encoding: 'utf8',
+        env: buildEnv,
       });
   const signOut = `${signRes.stdout || ''}\n${signRes.stderr || ''}`;
   if (signRes.status !== 0) {
@@ -369,7 +460,9 @@ function verifyApk(apkPath, expectedAbis) {
     fail('APK verification failed: APK is signed with Android Debug certificate.');
   }
 
-  const badgingRes = spawnSync(aapt2, ['dump', 'badging', apkPath], { encoding: 'utf8', shell: false });
+  const badgingRes = spawnSync(aapt2, ['dump', 'badging', apkPath], {
+    encoding: 'utf8', shell: false, env: buildEnv,
+  });
   const badging = badgingRes.stdout || '';
   if (badgingRes.status !== 0) {
     fail(`aapt2 dump badging failed:\n${(badgingRes.stderr || '').trim()}`);
@@ -387,15 +480,44 @@ function verifyApk(apkPath, expectedAbis) {
     fail('APK verification failed: debug-only SYSTEM_ALERT_WINDOW permission is still present.');
   }
 
-  const zipInfo = inspectApkZip(apkPath, expectedAbis);
+  const zipInfo = inspectApkZip(apkPath, expectedAbis, envInfo, serverSecrets);
+  if (firebaseEnabled) {
+    verifyFirebaseResources(aapt2, apkPath, buildEnv);
+  }
   const sha256 = createHash('sha256').update(fs.readFileSync(apkPath)).digest('hex');
   const sizeMiB = (fs.statSync(apkPath).size / (1024 * 1024)).toFixed(2);
-  return { sha256, sizeMiB, ...zipInfo };
+  return { sha256, sizeMiB, firebaseVerified: firebaseEnabled, ...zipInfo };
+}
+
+function clearStaleReleaseBundleCache() {
+  const dirs = [
+    path.join(APP_DIR, 'build', 'generated', 'assets', 'createBundleReleaseJsAndAssets'),
+    path.join(APP_DIR, 'build', 'intermediates', 'assets', 'release'),
+  ];
+  for (const dir of dirs) {
+    if (fs.existsSync(dir)) {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
 }
 
 function main() {
-  const { abiPreset, abis, dryRun, skipVerify } = parseArgs(process.argv.slice(2));
-  validateEnv();
+  const { abiPreset, abis, dryRun, skipVerify, requireFirebase, envFile, explicitEnvFile } =
+    parseArgs(process.argv.slice(2));
+
+  let loaded;
+  try {
+    loaded = loadScriptEnv(PROJECT_ROOT, envFile, explicitEnvFile);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : 'Failed to load env file.');
+  }
+  const buildEnv = loaded.env;
+  const envInfo = validateEnv(buildEnv, loaded.fileVars);
+  if (!envInfo.isLocal && skipVerify) {
+    fail('--skip-verify is only supported for local APK builds.');
+  }
+  const childEnv = sanitizeBuildChildEnv(buildEnv, explicitEnvFile);
+  const firebaseInfo = checkFirebaseConfig(requireFirebase);
 
   if (!fs.existsSync(ANDROID_DIR)) {
     fail('android/ directory does not exist. Run Expo prebuild first.');
@@ -408,23 +530,38 @@ function main() {
   if (!dryRun) {
     syncAndroidReleaseFiles(PROJECT_ROOT);
   }
-  const keystoreInfo = ensureLocalKeystore(dryRun);
+  let keystoreInfo;
+  try {
+    keystoreInfo = ensureLocalKeystore(dryRun, childEnv);
+  } catch (err) {
+    fail(err instanceof Error ? err.message : 'Release keystore check failed.');
+  }
+
   const abiArg = abis.join(',');
-  const outApk = path.join(DIST_APK_DIR, `now-release-${abiPreset}.apk`);
+  const targetLabel = envInfo.isLocal ? 'local' : 'online';
+  const outPrefix = envInfo.isLocal ? 'now-release' : 'now-online';
+  const outApk = path.join(DIST_APK_DIR, `${outPrefix}-${abiPreset}.apk`);
 
   if (dryRun) {
     console.log(
-      `DRY-RUN OK abi=${abiPreset} (${abiArg}) keystore=${keystoreInfo.source} output=${path.relative(PROJECT_ROOT, outApk).replace(/\\/g, '/')}`,
+      `DRY-RUN OK target=${targetLabel} abi=${abiPreset} (${abiArg}) firebase=${firebaseInfo.firebaseEnabled} ` +
+        `keystore=${keystoreInfo.source} output=${path.relative(PROJECT_ROOT, outApk).replace(/\\/g, '/')}`,
     );
     process.exit(0);
   }
 
-  const sdkDir = resolveAndroidSdkDir();
+  const sdkDir = resolveAndroidSdkDir(childEnv);
   if (!sdkDir) {
     fail('Android SDK not found. Set ANDROID_HOME or install Android SDK in default location.');
   }
 
-  console.log(`Building standalone release APK for ABI=${abiArg} (minSdk=26, Hermes+R8, strict release signing)...`);
+  // Force Expo JS bundle regeneration whenever switching env files while keeping native CMake caches hot.
+  clearStaleReleaseBundleCache();
+
+  console.log(
+    `Building standalone release APK target=${targetLabel} ABI=${abiArg} ` +
+      `(minSdk=26, Hermes+R8, firebase=${firebaseInfo.firebaseEnabled}, strict release signing)...`,
+  );
   const gradleArgs = [
     ':app:assembleRelease',
     '-PnowReleaseStrict=true',
@@ -434,27 +571,52 @@ function main() {
   const buildRes = spawnWinSafe(gradlew, gradleArgs, {
     cwd: ANDROID_DIR,
     stdio: 'inherit',
-    env: { ...process.env, ANDROID_HOME: sdkDir, ANDROID_SDK_ROOT: sdkDir },
+    env: { ...childEnv, ANDROID_HOME: sdkDir, ANDROID_SDK_ROOT: sdkDir },
   });
   if (buildRes.status !== 0 || !fs.existsSync(RELEASE_APK_SOURCE)) {
     fail(`Gradle :app:assembleRelease failed (exit ${buildRes.status ?? 'unknown'}).`);
   }
 
+  try {
+    assertGitIgnored(PROJECT_ROOT, outApk, 'output APK');
+  } catch (err) {
+    fail(err instanceof Error ? err.message : 'Output APK is not gitignored.');
+  }
+  const serverSecrets = Object.entries(buildEnv)
+    .filter(([name, value]) => SERVER_SECRET_ENV_KEYS.includes(name.toUpperCase()) && value?.length >= 8)
+    .map(([, value]) => value);
   fs.mkdirSync(DIST_APK_DIR, { recursive: true });
-  fs.copyFileSync(RELEASE_APK_SOURCE, outApk);
-  assertGitIgnored(outApk, 'output APK');
+  const stagedApk = `${outApk}.${randomBytes(6).toString('hex')}.apk`;
+  let verified;
+  try {
+    fs.copyFileSync(RELEASE_APK_SOURCE, stagedApk, fs.constants.COPYFILE_EXCL);
+    if (!skipVerify) {
+      verified = verifyApk(stagedApk, abis, childEnv, envInfo, firebaseInfo.firebaseEnabled, serverSecrets);
+    }
+    fs.renameSync(stagedApk, outApk);
+  } finally {
+    fs.rmSync(stagedApk, { force: true });
+  }
 
-  if (skipVerify) {
-    console.log(`BUILD OK (verification skipped) output=${path.relative(PROJECT_ROOT, outApk).replace(/\\/g, '/')}`);
+  if (!verified) {
+    console.log(
+      `BUILD OK (verification skipped) target=${targetLabel} output=${path.relative(PROJECT_ROOT, outApk).replace(/\\/g, '/')}`,
+    );
     process.exit(0);
   }
 
-  const verified = verifyApk(outApk, abis);
   console.log(
-    `PASS APK built & verified: file=${path.relative(PROJECT_ROOT, outApk).replace(/\\/g, '/')} ` +
+    `PASS APK built & verified: target=${targetLabel} file=${path.relative(PROJECT_ROOT, outApk).replace(/\\/g, '/')} ` +
       `abis=${verified.foundAbis.join(',')} size=${verified.sizeMiB}MiB hermes=${verified.hermesVerified} ` +
-      `debuggable=false minSdk=26 signed=release sha256=${verified.sha256}`,
+      `firebase=${verified.firebaseVerified} debuggable=false minSdk=26 signed=release sha256=${verified.sha256}`,
   );
 }
 
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    main();
+  } catch (error) {
+    console.error(error instanceof BuildError ? error.message : 'APK build failed unexpectedly.');
+    process.exitCode = 1;
+  }
+}
